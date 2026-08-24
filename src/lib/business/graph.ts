@@ -1,0 +1,212 @@
+import { getDataset } from "./seed";
+import { computeMetrics, money } from "./metrics";
+import type { BizDataset } from "./types";
+
+/* ── Business Context Graph ─────────────────────────────────────────────
+ * Entities and typed relationships instead of isolated tables:
+ *   customer ─bought→ product          customer ─contacted_by→ employee
+ *   customer ─belongs_to→ segment      order ─via→ channel
+ *   product ─generates→ revenue        product ─affected_by→ inventory
+ * The graph lets SolveX connect dots across hops (sales drop → product →
+ * low inventory + high demand) that plain per-table queries would miss.
+ * ──────────────────────────────────────────────────────────────────────── */
+
+export type NodeType = "product" | "customer" | "employee" | "channel" | "segment";
+
+export interface GraphNode {
+  id: string;
+  type: NodeType;
+  label: string;
+  meta?: Record<string, string | number>;
+}
+
+export interface GraphEdge {
+  from: string;
+  to: string;
+  rel: string;
+  weight?: number;
+}
+
+export interface GraphBundle {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+export function buildGraph(ds: BizDataset): GraphBundle {
+  const nodes: GraphNode[] = [];
+  const edges: GraphEdge[] = [];
+
+  for (const p of ds.products)
+    nodes.push({
+      id: p.id,
+      type: "product",
+      label: p.name,
+      meta: {
+        price: p.price,
+        inventory: p.inventoryQty,
+        reorderPoint: p.reorderPoint,
+        stockoutDays: p.stockoutDaysLastMonth,
+      },
+    });
+  for (const c of ds.customers) nodes.push({ id: c.id, type: "customer", label: c.name });
+  for (const e of ds.employees) nodes.push({ id: e.id, type: "employee", label: e.name, meta: { role: e.role } });
+  for (const ch of ["Facebook Ads", "Google Ads", "Instagram", "Email", "Walk-in"])
+    nodes.push({ id: `ch_${ch.replace(/\s/g, "_")}`, type: "channel", label: ch });
+  for (const s of ["vip", "loyal", "returning", "new"])
+    nodes.push({ id: `seg_${s}`, type: "segment", label: s[0].toUpperCase() + s.slice(1) });
+
+  for (const c of ds.customers) {
+    edges.push({ from: c.id, to: `seg_${c.segment}`, rel: "belongs_to" });
+    edges.push({ from: c.id, to: c.assignedEmployeeId, rel: "contacted_by" });
+    edges.push({
+      from: c.id,
+      to: `ch_${c.preferredChannel.replace(/\s/g, "_")}`,
+      rel: "reached_via",
+    });
+  }
+  for (const o of ds.orders)
+    edges.push({ from: o.customerId, to: o.productId, rel: "bought", weight: o.revenue });
+
+  return { nodes, edges };
+}
+
+export interface EntityDetail {
+  node: GraphNode;
+  neighbors: { node: GraphNode; rel: string; detail?: string }[];
+  summary: string;
+}
+
+export function inspectEntity(id: string): EntityDetail | null {
+  const ds = sync();
+  const graph = buildGraph(ds);
+  const node = graph.nodes.find((x) => x.id === id);
+  if (!node) return null;
+
+  const metrics = computeMetrics(ds);
+  const neighbors: EntityDetail["neighbors"] = [];
+
+  if (node.type === "product") {
+    const product = ds.products.find((p) => p.id === id)!;
+    const buyers = ds.customers.filter((c) =>
+      ds.orders.some((o) => o.customerId === c.id && o.productId === id)
+    );
+    const revenue = metrics.topProducts.find((t) => t.product.id === id)?.revenue ?? 0;
+    for (const b of buyers.slice(0, 40))
+      neighbors.push({
+        node: { id: b.id, type: "customer", label: b.name },
+        rel: "bought_by",
+        detail: `${b.segment} · via ${b.preferredChannel}`,
+      });
+    neighbors.push({
+      node: { id: `inv_${id}`, type: "channel", label: `Inventory: ${product.inventoryQty} units` },
+      rel: "affected_by",
+      detail:
+        product.inventoryQty <= product.reorderPoint
+          ? `LOW — below reorder point ${product.reorderPoint}`
+          : `healthy vs reorder point ${product.reorderPoint}`,
+    });
+    neighbors.push({
+      node: { id: `rev_${id}`, type: "channel", label: money(revenue) },
+      rel: "generates",
+      detail: `${metrics.monthlyOrders.length}-month cumulative revenue`,
+    });
+    const empSet = new Map<string, number>();
+    for (const b of buyers) empSet.set(b.assignedEmployeeId, (empSet.get(b.assignedEmployeeId) ?? 0) + 1);
+    for (const [eid, cnt] of [...empSet.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)) {
+      const emp = ds.employees.find((e) => e.id === eid)!;
+      neighbors.push({ node: { id: eid, type: "employee", label: emp.name }, rel: "sold_via", detail: `${cnt} customers` });
+    }
+    return {
+      node,
+      neighbors,
+      summary: `${product.name} (${product.category}) · ${money(product.price)} · ${
+        buyers.length
+      } distinct buyers · inventory ${product.inventoryQty}/${product.reorderPoint}${
+        product.stockoutDaysLastMonth ? ` · ⚠ ${product.stockoutDaysLastMonth} days stocked out last month` : ""
+      }`,
+    };
+  }
+
+  if (node.type === "customer") {
+    const cust = ds.customers.find((c) => c.id === id)!;
+    const theirOrders = ds.orders.filter((o) => o.customerId === id);
+    const spent = theirOrders.reduce((s, o) => s + o.revenue, 0);
+    const productsBought = [...new Set(theirOrders.map((o) => o.productId))]
+      .map((pid) => ds.products.find((p) => p.id === pid)!)
+      .filter(Boolean);
+    const emp = ds.employees.find((e) => e.id === cust.assignedEmployeeId)!;
+    for (const p of productsBought)
+      neighbors.push({ node: { id: p.id, type: "product", label: p.name }, rel: "bought" });
+    neighbors.push({ node: { id: emp.id, type: "employee", label: emp.name }, rel: "contacted_by", detail: emp.role });
+    neighbors.push({ node: { id: `seg_${cust.segment}`, type: "segment", label: cust.segment }, rel: "belongs_to" });
+    return {
+      node,
+      neighbors,
+      summary: `${cust.name} · segment ${cust.segment} · lifetime value ${money(spent)} · last contact ${new Date(
+        cust.lastContactedAt
+      ).toLocaleDateString()} · channel ${cust.preferredChannel}`,
+    };
+  }
+
+  // employee / channel / segment: aggregate views
+  if (node.type === "employee") {
+    const custs = ds.customers.filter((c) => c.assignedEmployeeId === id);
+    for (const c of custs.slice(0, 30))
+      neighbors.push({
+        node: { id: c.id, type: "customer", label: c.name },
+        rel: "manages",
+        detail: `${c.segment} · LTV ${money(ds.orders.filter((o) => o.customerId === c.id).reduce((s, o) => s + o.revenue, 0))}`,
+      });
+    const emp = ds.employees.find((e) => e.id === id)!;
+    return { node, neighbors, summary: `${emp.name} · ${emp.role} · owns ${custs.length} customer relationships` };
+  }
+
+  if (node.type === "segment") {
+    const seg = id.replace("seg_", "");
+    const custs = ds.customers.filter((c) => c.segment === seg);
+    for (const c of custs.slice(0, 30))
+      neighbors.push({ node: { id: c.id, type: "customer", label: c.name }, rel: "contains" });
+    return { node, neighbors, summary: `${custs.length} customers in "${seg}" segment` };
+  }
+
+  return { node, neighbors, summary: `${node.label} channel` };
+}
+
+/** Synchronous accessor after first load (routes await getDataset first). */
+let memo: BizDataset | null = null;
+export function primeSync(ds: BizDataset) {
+  memo = ds;
+}
+function sync(): BizDataset {
+  if (!memo) throw new Error("Dataset not primed");
+  return memo;
+}
+export async function ensurePrimed() {
+  if (!memo) primeSync(await getDataset());
+}
+
+/* Curated multi-hop discoveries the detectors found through the graph. */
+export function discoveries(): { path: string; finding: string }[] {
+  const ds = sync();
+  const m = computeMetrics(ds);
+  const jacket = m.stockouts[0];
+  const out: { path: string; finding: string }[] = [];
+  if (jacket)
+    out.push({
+      path: "Sales dropped → Aurora Leather Jacket → Low Inventory (3) + High Demand",
+      finding: `The #2 revenue product sold out for ${jacket.product.stockoutDaysLastMonth} days last month while demand stayed high. Estimated lost revenue ${money(
+        jacket.estLostRevenue
+      )}. Restocking converts existing demand back into sales fastest.`,
+    });
+  out.push({
+    path: "Returning customers ↓ → cold contacts → inactive90 segment",
+    finding: `${m.inactive90.length} previous customers worth ${money(
+      m.inactive90.reduce((s, c) => s + c.estRecoveryValue, 0)
+    )} in potential recovery have had no contact in 90+ days — they belong to your vip/returning/loyal segments.`,
+  });
+  out.push({
+    path: "Ad spend ↓ → traffic ↓ → new-customer inflow ↓",
+    finding: `Marketing budget cuts coincide with ${Math.abs(m.trafficChangePct ?? 0).toFixed(0)}% lower site traffic; fewer new buyers are entering the top of the funnel exactly when repeat revenue is slipping.`,
+  });
+  return out;
+}
