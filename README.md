@@ -1,5 +1,7 @@
 # SolveX — Problem Processing System + Business Pulse
 
+**🔴 Live demo: https://solvex-qan1.onrender.com** (free tier — sleeps after 15 min idle; first visit takes ~50s to wake)
+
 SolveX is now **proactive AI**, not just reactive:
 
 - **Business Pulse** (main feature) — a Data Monitoring Engine scans sales, customers,
