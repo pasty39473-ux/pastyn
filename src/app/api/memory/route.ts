@@ -27,6 +27,13 @@ export async function GET() {
         revenue: money(t.revenue),
         inventory: `${t.product.inventoryQty}/${t.product.reorderPoint}`,
       })),
+      topProfitProducts: m.topProfitProducts.slice(0, 8).map((t) => ({
+        name: t.product.name,
+        revenue: money(t.revenue),
+        grossProfit: money(t.grossProfit),
+        marginPct: t.marginPct,
+        units: t.units,
+      })),
       poorProducts: m.poorProducts.map((p) => ({ name: p.product.name, trendPct: p.trendPct })),
       segments: (["vip", "loyal", "returning", "new"] as const).map((s) => ({
         segment: s,

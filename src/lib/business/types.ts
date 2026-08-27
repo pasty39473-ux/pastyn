@@ -92,6 +92,13 @@ export interface Metrics {
   inactive90: CustomerValue[]; // previous customers, no contact in 90+ days
   warm60: CustomerValue[]; // no contact in 60–90 days
   topProducts: { product: Product; revenue: number }[];
+  topProfitProducts: {
+    product: Product;
+    revenue: number;
+    grossProfit: number;
+    marginPct: number;
+    units: number;
+  }[];
   poorProducts: { product: Product; trendPct: number }[];
   stockouts: { product: Product; estLostRevenue: number }[];
   avgOrderValue: number;

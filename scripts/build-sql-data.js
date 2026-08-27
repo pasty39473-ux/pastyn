@@ -83,10 +83,26 @@ function main() {
   const monthIndexMap = new Map(months.map((m, i) => [m, i]));
   console.log(`  Months: ${months.join(", ")} (${months.length})`);
 
-  const itemRows = querySql(`SELECT clmItemID, clmItemName FROM tblImportItemList`);
-  const itemNameMap = new Map();
-  for (const r of itemRows) itemNameMap.set(num(r.clmItemID), str(r.clmItemName));
-  console.log(`  Items: ${itemRows.length}`);
+  // Item names/prices/costs come from ChartOfInv (finished-goods master),
+  // keyed by ItemID — the same IDs SalesInvoiceLineItem references.
+  const chartRows = querySql(`
+    SELECT ci.Id, ci.Name, ci.RetailPrice, ci.StandardCost
+    FROM ChartOfInv ci
+    WHERE ci.Id IN (
+      SELECT DISTINCT ItemID FROM SalesInvoiceLineItem sil
+      JOIN SalesInvoice si ON si.SalesInvoiceNo = sil.SalesInvoiceNo
+      WHERE si.SalesInvoiceDate >= DATEADD(MONTH, -${MONTHS_BACK}, GETDATE())
+    )
+  `);
+  const chartMap = new Map();
+  for (const r of chartRows) {
+    chartMap.set(num(r.Id), {
+      name: str(r.Name),
+      retail: num(r.RetailPrice),
+      cost: num(r.StandardCost),
+    });
+  }
+  console.log(`  ChartOfInv items: ${chartRows.length}`);
 
   const productRows = querySql(`
     SELECT TOP 50 sil.ItemID,
@@ -103,10 +119,18 @@ function main() {
     const totalRevenue = num(r.totalRevenue);
     const totalUnits = num(r.totalUnits);
     const orderCount = num(r.orderCount);
+    const chart = chartMap.get(itemId);
     const avgPrice = totalUnits > 0 ? Math.round(totalRevenue / totalUnits) : 0;
+    const retail = chart?.retail || avgPrice || 0;
+    const cost = chart?.cost
+      ? chart.cost
+      : Math.round(retail * 0.65);
     return {
-      id: `item_${itemId}`, name: itemNameMap.get(itemId) || `Item ${itemId}`,
-      category: "FMCG", price: avgPrice, unitCost: Math.round(avgPrice * 0.65),
+      id: `item_${itemId}`,
+      name: chart?.name || `Item ${itemId}`,
+      category: "Crop Protection",
+      price: retail || avgPrice,
+      unitCost: cost,
       inventoryQty: Math.round(totalUnits / Math.max(1, months.length) * 1.2),
       reorderPoint: Math.round(totalUnits / Math.max(1, months.length) * 0.3),
       stockoutDaysLastMonth: 0,
@@ -224,7 +248,7 @@ const orderRows = querySql(`
   const dataset = {
     profile: {
       name: "Corbel International Ltd",
-      industry: "FMCG Manufacturing (ice cream, coatings, food products)",
+      industry: "Agrochemical manufacturer (crop protection: insecticides, fungicides, fertilizers)",
       location: "Manikgonj, Dhaka, Bangladesh",
       currency: "BDT", foundedYear: 2005,
       goals: [

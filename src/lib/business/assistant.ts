@@ -28,6 +28,7 @@ export const GOALS: { id: string; label: string; subs: GoalOption[] }[] = [
       { id: "high_value_leads", label: "Find high-value leads" },
       { id: "analyze_decline", label: "Analyze sales decline" },
       { id: "poor_products", label: "Find products selling poorly" },
+      { id: "most_profitable", label: "Which product is most profitable?" },
       { id: "sales_strategy", label: "Create a sales strategy" },
     ],
   },
@@ -118,6 +119,24 @@ export function handleSubGoal(subId: string, m: Metrics): AssistantResult {
       };
     }
 
+    case "most_profitable": {
+      const top = m.topProfitProducts.slice(0, 5);
+      const hero = top[0];
+      const profitPool = m.topProfitProducts.reduce((s, x) => s + x.grossProfit, 0);
+      return {
+        title: `Most profitable product: ${hero?.product.name}`,
+        narrative: [
+          `Ranking every product by gross profit (revenue × unit margin) puts ${hero?.product.name} on top — ${money(hero?.grossProfit ?? 0)} gross profit from ${money(hero?.revenue ?? 0)} sales at a ${hero?.marginPct}% margin.`,
+          `The full top-5 gross-profit list (each with margin %) is below. Together these five generate ${money(profitPool)} of gross profit from your sampled records.`,
+        ],
+        bullets: top.map((p) => `${p.product.name} · ${money(p.grossProfit)} gp · ${p.marginPct}% margin · ${p.units} units sold`),
+        actions: [
+          { label: "View Product Analytics", kind: "view_affected_sales", payload: { productId: hero?.product.id ?? "" }, primary: true },
+          { label: "Create Campaign", kind: "create_campaign", payload: { audience: "top-margin-products" } },
+        ],
+      };
+    }
+
     case "poor_products":
       return {
         title: `${m.poorProducts.length} products losing momentum`,
@@ -133,16 +152,18 @@ export function handleSubGoal(subId: string, m: Metrics): AssistantResult {
     case "sales_strategy": {
       const hero = m.topProducts[0];
       const second = m.topProducts[1];
+      const profitHero = m.topProfitProducts[0];
       return {
         title: "Your personalised sales strategy",
         narrative: [
-          `Your highest-performing product is ${hero?.product.name} (${money(hero?.revenue ?? 0)}), followed by ${second?.product.name}. However, sales from returning customers decreased ${Math.abs(
+          `Your highest-grossing product is ${hero?.product.name} (${money(hero?.revenue ?? 0)}), but your most profitable is ${profitHero?.product.name} at a ${profitHero?.marginPct}% margin (${money(profitHero?.grossProfit ?? 0)} gross profit). Revenue alone hides where the money really is.`,
+          `However, sales from returning customers decreased ${Math.abs(
             m.returningShareDropPct ?? 0
           ).toFixed(0)}% recently.`,
           `I found ${m.inactive90.length} previous customers who haven't been contacted recently — recovering even 10% could generate approximately ${money(
             Math.round(inactivePool() * 0.1)
           )}.`,
-          `Sequence for the next 30 days: (1) restock ${second?.product.name}, (2) win-back campaign to the cold segment, (3) restore ~15% ad budget on Facebook Ads, (4) weekly revenue dashboard to track recovery.`,
+          `Sequence for the next 30 days: (1) push ${profitHero?.product.name} harder on top demand channels, (2) restock ${second?.product.name}, (3) win-back campaign to the cold segment, (4) restore ~15% ad budget on Facebook Ads, (5) weekly revenue dashboard to track recovery.`,
         ],
         actions: [
           { label: "Start Win-back Campaign", kind: "create_campaign", payload: { audience: "inactive90" }, primary: true },
@@ -212,12 +233,13 @@ export function handleSubGoal(subId: string, m: Metrics): AssistantResult {
 }
 
 export function overview(m: Metrics): AssistantResult {
-  const ds = isSqlMode() ? null : null; // ds not available here, use profile from metrics context
+  const profitHero = m.topProfitProducts[0];
   return {
     title: "Business snapshot",
     narrative: [
       `${m.monthlyRevenue.length}-month revenue: ${money(m.ytdRevenue)} · recent trend ${(m.revenueChangePct ?? 0).toFixed(1)}%.`,
-      `Top products: ${m.topProducts.slice(0, 3).map((t) => t.product.name).join(", ")}.`,
+      `Top revenue products: ${m.topProducts.slice(0, 3).map((t) => t.product.name).join(", ")}.`,
+      `Most profitable: ${profitHero?.product.name} (${profitHero?.marginPct}% margin, ${money(profitHero?.grossProfit ?? 0)} gross profit).`,
       `Watchlist: ${m.inactive90.length} inactive customers · ${m.stockouts.length} stockout event(s)${m.trafficChangePct != null ? ` · traffic ${(m.trafficChangePct ?? 0).toFixed(0)}%` : ""}.`,
     ],
     actions: [

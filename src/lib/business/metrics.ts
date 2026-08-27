@@ -97,6 +97,29 @@ export function computeMetrics(ds: BizDataset): Metrics {
     .filter((x) => x.product)
     .sort((a, b) => b.revenue - a.revenue);
 
+  /* Gross profit per product: revenue × unit margin (price − unitCost)/price */
+  const profitByProduct = new Map<string, number>();
+  for (const o of ds.orders) {
+    const p = ds.products.find((x) => x.id === o.productId);
+    if (!p) continue;
+    const margin = p.price > 0 ? (p.price - p.unitCost) / p.price : 0;
+    profitByProduct.set(o.productId, (profitByProduct.get(o.productId) ?? 0) + o.revenue * margin);
+  }
+  const topProfitProducts = [...profitByProduct.entries()]
+    .map(([pid, grossProfit]) => ({
+      product: ds.products.find((p) => p.id === pid)!,
+      revenue: revenueByProduct.get(pid) ?? 0,
+      grossProfit,
+      marginPct:
+        (() => {
+          const p = ds.products.find((x) => x.id === pid);
+          return p && p.price > 0 ? Math.round(((p.price - p.unitCost) / p.price) * 1000) / 10 : 0;
+        })(),
+      units: (unitsByProductHalf.get(pid) ?? [0, 0])[0] + (unitsByProductHalf.get(pid) ?? [0, 0])[1],
+    }))
+    .filter((x) => x.product)
+    .sort((a, b) => b.grossProfit - a.grossProfit);
+
   const poorProducts = topProducts
     .map(({ product }) => {
       const halves = unitsByProductHalf.get(product.id) ?? [0, 0];
@@ -140,6 +163,7 @@ export function computeMetrics(ds: BizDataset): Metrics {
     inactive90,
     warm60,
     topProducts,
+    topProfitProducts,
     poorProducts,
     stockouts,
     avgOrderValue,

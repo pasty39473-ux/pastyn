@@ -164,6 +164,30 @@ function highValueLeadsInsight(m: Metrics): Insight {
   };
 }
 
+function profitLeaderInsight(m: Metrics): Insight | null {
+  const top = m.topProfitProducts[0];
+  if (!top) return null;
+  return {
+    id: "opp_profit_leader",
+    kind: "opportunity",
+    severity: "high",
+    icon: "◆",
+    title: "Profit Engine Materialized",
+    headline: `${top.product.name} is your #1 profit product — ${top.marginPct}% margin.`,
+    description: `Gross-profit ranking across all products puts ${top.product.name} first with ${money(
+      top.grossProfit
+    )} gross profit from ${money(top.revenue)} sales. High-margin heroes like it deserve premium shelf placement and focus for demand-gen spend.`,
+    amountRange: [Math.round(top.grossProfit * 0.8), top.grossProfit],
+    metricLabel: "Gross profit contributed",
+    actions: [
+      { label: "View Product Analytics", kind: "view_affected_sales", payload: { productId: top.product.id }, primary: true },
+      { label: "Boost Allocation", kind: "assign_employee", payload: { task: `Champion ${top.product.name}` } },
+    ],
+    createdAt: now(),
+    entityIds: [top.product.id],
+  };
+}
+
 function poorProductsInsight(m: Metrics): Insight | null {
   if (!m.poorProducts.length) return null;
   const p = m.poorProducts[0];
@@ -202,6 +226,7 @@ export async function scanPulse(): Promise<{ insights: Insight[]; metrics: Metri
   add(marketingSpendInsight(m));
   add(trafficInsight(m));
   add(poorProductsInsight(m));
+  add(profitLeaderInsight(m));
 
   return { insights, metrics: m, months: ds.months };
 }
