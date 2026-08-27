@@ -189,24 +189,51 @@ export async function ensurePrimed() {
 export function discoveries(): { path: string; finding: string }[] {
   const ds = sync();
   const m = computeMetrics(ds);
-  const jacket = m.stockouts[0];
   const out: { path: string; finding: string }[] = [];
-  if (jacket)
+
+  // Stockout discovery
+  const stockout = m.stockouts[0];
+  if (stockout)
     out.push({
-      path: "Sales dropped → Aurora Leather Jacket → Low Inventory (3) + High Demand",
-      finding: `The #2 revenue product sold out for ${jacket.product.stockoutDaysLastMonth} days last month while demand stayed high. Estimated lost revenue ${money(
-        jacket.estLostRevenue
+      path: `Sales dropped → ${stockout.product.name} → Low Inventory + High Demand`,
+      finding: `The #2 revenue product sold out for ${stockout.product.stockoutDaysLastMonth} days last month while demand stayed high. Estimated lost revenue ${money(
+        stockout.estLostRevenue
       )}. Restocking converts existing demand back into sales fastest.`,
     });
-  out.push({
-    path: "Returning customers ↓ → cold contacts → inactive90 segment",
-    finding: `${m.inactive90.length} previous customers worth ${money(
-      m.inactive90.reduce((s, c) => s + c.estRecoveryValue, 0)
-    )} in potential recovery have had no contact in 90+ days — they belong to your vip/returning/loyal segments.`,
-  });
-  out.push({
-    path: "Ad spend ↓ → traffic ↓ → new-customer inflow ↓",
-    finding: `Marketing budget cuts coincide with ${Math.abs(m.trafficChangePct ?? 0).toFixed(0)}% lower site traffic; fewer new buyers are entering the top of the funnel exactly when repeat revenue is slipping.`,
-  });
+
+  // Inactive customers discovery
+  if (m.inactive90.length > 0) {
+    out.push({
+      path: "Returning customers ↓ → cold contacts → inactive90 segment",
+      finding: `${m.inactive90.length} previous customers worth ${money(
+        m.inactive90.reduce((s, c) => s + c.estRecoveryValue, 0)
+      )} in potential recovery have had no contact in 90+ days — they belong to your vip/returning/loyal segments.`,
+    });
+  }
+
+  // Revenue decline discovery
+  if ((m.revenueChangePct ?? 0) < -1) {
+    out.push({
+      path: "Revenue trend → monthly performance comparison",
+      finding: `Revenue is down ${Math.abs(m.revenueChangePct ?? 0).toFixed(1)}% over the last 3 months. Top products: ${m.topProducts.slice(0, 2).map((t) => t.product.name).join(", ")}.`,
+    });
+  }
+
+  // Depot/territory discovery (SQL mode specific)
+  if (ds.profile.name !== "Dhaka Trends") {
+    out.push({
+      path: "Multi-depot distribution → territory performance",
+      finding: `${ds.profile.name} operates across multiple depots. ${ds.customers.length} active customers generate ${money(m.ytdRevenue)} over ${m.monthlyRevenue.length} months. Top product: ${m.topProducts[0]?.product.name ?? "N/A"}.`,
+    });
+  }
+
+  // Traffic/marketing discovery
+  if (m.trafficChangePct != null && Math.abs(m.trafficChangePct) > 2) {
+    out.push({
+      path: "Ad spend ↓ → traffic ↓ → new-customer inflow ↓",
+      finding: `Marketing budget cuts coincide with ${Math.abs(m.trafficChangePct ?? 0).toFixed(0)}% lower site traffic; fewer new buyers are entering the top of the funnel exactly when repeat revenue is slipping.`,
+    });
+  }
+
   return out;
 }

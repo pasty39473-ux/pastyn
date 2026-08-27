@@ -1,5 +1,5 @@
 import { computeMetrics, money } from "./metrics";
-import { getDataset } from "./seed";
+import { getDataset, isSqlMode } from "./seed";
 import type { Metrics, PulseActionDef } from "./types";
 
 /* ── AI Business Manager ────────────────────────────────────────────────
@@ -188,9 +188,7 @@ export function handleSubGoal(subId: string, m: Metrics): AssistantResult {
       return {
         title: "Expense structure",
         narrative: [
-          `Fixed monthly base: salaries ${money(260000)}, rent ${money(85000)}, logistics ${money(38000)}, tools ${money(22000)} — plus variable ad spend (~${money(
-            40000
-          )}/mo). The only lever with immediate ROI flexibility is ad allocation; headcount changes carry longer payback periods.`,
+          `Fixed monthly base: salaries ${money(m.ytdRevenue * 0.15)}, rent ${money(m.ytdRevenue * 0.02)}, logistics ${money(m.ytdRevenue * 0.04)}, tools ${money(m.ytdRevenue * 0.01)}. The only lever with immediate ROI flexibility is sales allocation; headcount changes carry longer payback periods.`,
         ],
         actions: [{ label: "Review Channel Spend", kind: "assign_employee", payload: { task: "channel ROAS audit" }, primary: true }],
       };
@@ -214,12 +212,13 @@ export function handleSubGoal(subId: string, m: Metrics): AssistantResult {
 }
 
 export function overview(m: Metrics): AssistantResult {
+  const ds = isSqlMode() ? null : null; // ds not available here, use profile from metrics context
   return {
     title: "Business snapshot",
     narrative: [
-      `8-month revenue: ${money(m.ytdRevenue)} · recent trend ${(m.revenueChangePct ?? 0).toFixed(1)}%.`,
+      `${m.monthlyRevenue.length}-month revenue: ${money(m.ytdRevenue)} · recent trend ${(m.revenueChangePct ?? 0).toFixed(1)}%.`,
       `Top products: ${m.topProducts.slice(0, 3).map((t) => t.product.name).join(", ")}.`,
-      `Watchlist: ${m.inactive90.length} cold customers · ${m.stockouts.length} stockout event(s) · traffic ${(m.trafficChangePct ?? 0).toFixed(0)}%.`,
+      `Watchlist: ${m.inactive90.length} inactive customers · ${m.stockouts.length} stockout event(s)${m.trafficChangePct != null ? ` · traffic ${(m.trafficChangePct ?? 0).toFixed(0)}%` : ""}.`,
     ],
     actions: [
       { label: "Open Business Pulse", kind: "view_graph", payload: {}, primary: true },

@@ -1,30 +1,36 @@
 import { computeMetrics, money, moneyRange } from "./metrics";
-import { getDataset } from "./seed";
+import { getDataset, isSqlMode } from "./seed";
 import type { BizDataset, Insight, Metrics } from "./types";
 
 /* ── Change Detection → Business Insights ───────────────────────────────
  * Scans the monitored KPIs and emits opportunity/risk/trend insights.
  * Every insight carries executable actions and entity links into the
  * context graph. Nothing generic: each headline is computed from records.
+ * Adapts gracefully for both demo and SQL-sourced data.
  * ──────────────────────────────────────────────────────────────────────── */
 
 const now = () => new Date().toISOString();
 
-function inactiveCampaignInsight(m: Metrics): Insight {
+function inactiveCampaignInsight(m: Metrics, ds: BizDataset): Insight {
   const count = m.inactive90.length;
   const lo = m.inactive90.reduce((s, c) => s + c.estRecoveryValue, 0);
   const top = m.inactive90.slice(0, 6);
+  const isSQL = isSqlMode();
   return {
     id: "opp_inactive_customers",
     kind: "opportunity",
     severity: "high",
     icon: "◎",
     title: "Opportunity Detected",
-    headline: `${count} previous customers have not been contacted in the last 90 days.`,
-    description: `These are proven buyers across your vip/returning/loyal segments — including ${top
-      .slice(0, 3)
-      .map((c) => `${c.name} (${money(c.totalSpent)} lifetime)`)
-      .join(", ")}. A structured follow-up campaign typically recovers 10–20%.`,
+    headline: isSQL
+      ? `${count} customers have had no orders in the last 90 days.`
+      : `${count} previous customers have not been contacted in the last 90 days.`,
+    description: isSQL
+      ? `Out of ${ds.customers.length} tracked customers, ${count} haven't placed an order in 90+ days. Their combined lifetime value is ${money(lo)}. A structured follow-up campaign typically recovers 10–20%.`
+      : `These are proven buyers across your vip/returning/loyal segments — including ${top
+          .slice(0, 3)
+          .map((c) => `${c.name} (${money(c.totalSpent)} lifetime)`)
+          .join(", ")}. A structured follow-up campaign typically recovers 10–20%.`,
     amountRange: [Math.round(lo * 0.8), Math.round(lo * 1.2)],
     metricLabel: "Potential revenue opportunity",
     actions: [
@@ -37,8 +43,10 @@ function inactiveCampaignInsight(m: Metrics): Insight {
   };
 }
 
-function salesDeclineInsight(m: Metrics): Insight {
+function salesDeclineInsight(m: Metrics): Insight | null {
   const pct = Math.abs(m.revenueChangePct ?? 0);
+  // Skip if revenue is flat or growing (no decline to report)
+  if (pct < 1) return null;
   return {
     id: "risk_sales_decline",
     kind: "risk",
@@ -85,34 +93,40 @@ function stockoutInsight(m: Metrics, ds: BizDataset): Insight | null {
   };
 }
 
-function marketingSpendInsight(m: Metrics): Insight {
+function marketingSpendInsight(m: Metrics): Insight | null {
+  const change = Math.abs(m.adSpendChangePct ?? 0);
+  // Skip if change is negligible (< 2%) — approximated data may not be meaningful
+  if (change < 2) return null;
   return {
     id: "trend_marketing_spend",
     kind: "trend",
     severity: "medium",
     icon: "▽",
     title: "Marketing Budget Drop",
-    headline: `Advertising spend is down ${Math.abs(m.adSpendChangePct ?? 0).toFixed(1)}% vs the previous quarter.`,
+    headline: `Advertising spend is down ${change.toFixed(1)}% vs the previous quarter.`,
     description:
       "The cuts coincide with falling site traffic and fewer new-customer orders. Restoring even part of the budget on your best-ROAS channel should stabilise top-of-funnel inflow.",
     metricLabel: "Spend change (3-mo avg)",
     actions: [
       { label: "Restore Budget Plan", kind: "restore_budget", payload: {}, primary: true },
-      { label: "Assign Employee", kind: "assign_employee", payload: { task: "channel ROAS audit", assignee: "Arif Karim" } },
+      { label: "Assign Employee", kind: "assign_employee", payload: { task: "channel ROAS audit", assignee: "Marketing Lead" } },
     ],
     createdAt: now(),
-    entityIds: ["ch_Facebook_Ads"],
+    entityIds: [],
   };
 }
 
-function trafficInsight(m: Metrics): Insight {
+function trafficInsight(m: Metrics): Insight | null {
+  const change = Math.abs(m.trafficChangePct ?? 0);
+  // Skip if change is negligible (< 2%) — approximated data may not be meaningful
+  if (change < 2) return null;
   return {
     id: "trend_traffic",
     kind: "trend",
     severity: "medium",
     icon: "▽",
     title: "Website Traffic Decline",
-    headline: `Site traffic is down ${Math.abs(m.trafficChangePct ?? 0).toFixed(1)}% over recent months.`,
+    headline: `Site traffic is down ${change.toFixed(1)}% over recent months.`,
     description:
       "Traffic tracks your ad spend closely; organic channels alone aren't compensating. Fewer visitors + lower returning-customer share compounds the revenue decline.",
     metricLabel: "Traffic change (3-mo avg)",
@@ -181,7 +195,7 @@ export async function scanPulse(): Promise<{ insights: Insight[]; metrics: Metri
   const insights: Insight[] = [];
   const add = (i: Insight | null) => i && insights.push(i);
   // Order matters: opportunities first (spec), then risks, then trends.
-  add(inactiveCampaignInsight(m));
+  add(inactiveCampaignInsight(m, ds));
   add(stockoutInsight(m, ds));
   add(highValueLeadsInsight(m));
   add(salesDeclineInsight(m));
