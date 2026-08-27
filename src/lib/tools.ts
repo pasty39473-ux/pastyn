@@ -1,10 +1,18 @@
+import { TOOL_MANIFEST } from "./tools-manifest";
 import type { Category } from "./types";
 
 /* ── Tool Manager ───────────────────────────────────────────────────────
  * The Orchestrator never computes itself; it routes work through tools.
  * These built-in tools are deterministic analyzers — they run identically
  * in simulated and live mode (the LLM interprets their output in live mode).
+ * The `business-memory` tool reads the REAL Business Memory dataset, so
+ * research is grounded in actual records (SQL-sourced or committed JSON).
  * Register external APIs here later (GA, CRM, web search…).
+ *
+ * NOTE: Server-only. Tool *metadata* lives in tools-manifest.ts so the
+ * client (Header) can render the count without pulling fs/SQL into the
+ * browser bundle. Data deps are loaded via dynamic import inside the
+ * business-memory tool.
  * ──────────────────────────────────────────────────────────────────────── */
 
 export interface ToolOutput {
@@ -13,7 +21,7 @@ export interface ToolOutput {
   data: Record<string, unknown>;
 }
 
-export type ToolFn = (input: { text: string; category: Category }) => ToolOutput;
+export type ToolFn = (input: { text: string; category: Category }) => ToolOutput | Promise<ToolOutput>;
 
 interface ToolDef {
   name: string;
@@ -26,6 +34,62 @@ const REGISTRY: Record<string, ToolDef> = {};
 function register(def: ToolDef) {
   REGISTRY[def.name] = def;
 }
+
+/* Tool 0: business-memory — reads the REAL Business Memory dataset. */
+register({
+  name: "business-memory",
+  description: "Reads the actual business dataset (customers, products, orders, trends) from Business Memory / SQL sources.",
+  fn: async () => {
+    try {
+      const { computeMetrics } = await import("./business/metrics");
+      const { getDataset } = await import("./business/seed");
+      const ds = await getDataset();
+      const m = computeMetrics(ds);
+      const profitLeaders = m.topProfitProducts.slice(0, 3).map((p) => ({
+        name: p.product.name,
+        marginPct: p.marginPct,
+        grossProfit: Math.round(p.grossProfit),
+      }));
+      const top = m.topProducts.slice(0, 3).map((p) => ({
+        name: p.product.name,
+        revenue: Math.round(p.revenue),
+      }));
+      const data: Record<string, unknown> = {
+        company: ds.profile.name,
+        industry: ds.profile.industry,
+        months: ds.months.length,
+        ytdRevenue: Math.round(m.ytdRevenue),
+        revenueChangePct: m.revenueChangePct,
+        trafficChangePct: m.trafficChangePct,
+        adSpendChangePct: m.adSpendChangePct,
+        returningShareDropPct: m.returningShareDropPct,
+        inactive90Count: m.inactive90.length,
+        stockoutCount: m.stockouts.length,
+        topProducts: top,
+        profitLeaders,
+        topProfitProduct:
+          profitLeaders[0]?.name ?? null,
+        topProfitMarginPct: profitLeaders[0]?.marginPct ?? null,
+        topProfitGrossProfit: profitLeaders[0]?.grossProfit ?? null,
+      };
+      return {
+        tool: "business-memory",
+        summary: `Loaded Business Memory: ${ds.profile.name} (${ds.profile.industry}), ${ds.months.length} months, ${ds.products.length} products, ${ds.customers.length} customers, YTD revenue ৳${Math.round(
+          m.ytdRevenue
+        ).toLocaleString()}, revenue change ${(m.revenueChangePct ?? 0).toFixed(1)}%, traffic ${(
+          m.trafficChangePct ?? 0
+        ).toFixed(1)}%, ad spend ${(m.adSpendChangePct ?? 0).toFixed(1)}%, ${m.inactive90.length} inactive customers.`,
+        data,
+      };
+    } catch (err) {
+      return {
+        tool: "business-memory",
+        summary: `Business Memory unavailable: ${err instanceof Error ? err.message : "unknown error"}`,
+        data: { unavailable: true, reason: err instanceof Error ? err.message : "unknown" },
+      };
+    }
+  },
+});
 
 /* Tool 1: metrics-analyzer — extracts quantities & time spans from text. */
 register({
@@ -132,11 +196,16 @@ register({
 });
 
 /** Task Router entrypoint: run the tools relevant to the current stage. */
-export function runTools(names: string[], input: { text: string; category: Category }): ToolOutput[] {
-  return names
-    .map((n) => REGISTRY[n])
-    .filter(Boolean)
-    .map((def) => def.fn(input));
+export async function runTools(
+  names: string[],
+  input: { text: string; category: Category }
+): Promise<ToolOutput[]> {
+  const out: ToolOutput[] = [];
+  for (const n of names) {
+    const def = REGISTRY[n];
+    if (def) out.push(await def.fn(input));
+  }
+  return out;
 }
 
 export function listTools(): { name: string; description: string }[] {

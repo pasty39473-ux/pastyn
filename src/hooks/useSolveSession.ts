@@ -157,7 +157,13 @@ export function useSolveSession() {
         });
         addTrace(`Classified as ${data.session.classification.category} · ${data.session.classification.complexity}`);
         addTrace(`Hypothesis Engine produced ${data.session.hypotheses.length} competing explanations`);
-        addTrace(`Audit complete — ${data.session.audit.missing.length} clarifying question(s) needed`, "warn");
+        const missing = data.session.audit.missing.length;
+        addTrace(
+          data.needsInput
+            ? `Audit complete — ${missing} clarifying question(s) needed`
+            : `Audit complete — no clarification needed, answered from Business Memory`,
+          data.needsInput ? "warn" : "success"
+        );
 
         if (data.needsInput) {
           setPhase("awaiting");

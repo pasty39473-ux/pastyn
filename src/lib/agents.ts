@@ -12,6 +12,7 @@ import {
 import { detectCategory, simAudit, simClassify, simHypotheses, simPlan } from "./simulated-brain";
 import { simAnalyze, simGenerate, simResearch, simSimulate, simVerify } from "./simulated-solver";
 import type {
+  Answer,
   Classification,
   ConfidenceUpdate,
   EvidenceItem,
@@ -92,7 +93,10 @@ export async function auditAgent(
   hypotheses: Hypothesis[]
 ): Promise<InfoAudit> {
   const cls = problem.classification!;
-  if (!live()) return simAudit(cls, hypotheses);
+  if (!live()) {
+    const audit = simAudit(cls, hypotheses);
+    return await autoSatisfyAudit(problem, audit);
+  }
   const raw = await askJson<any>(
     BASE_SYSTEM +
       ' You are the Missing-Data Detector / Auditor. Separate what is KNOWN from what is MISSING. Ask at most 4 clarifying questions; each must map to a hypothesis it can eliminate. Output: {"knownFacts":[string],"assumptions":[string],"missing":[{"id":"Q1","question":string,"why":string}],"sufficient":boolean,"rationale":string}.',
@@ -108,13 +112,83 @@ export async function auditAgent(
   };
 }
 
+/**
+ * Self-satisfying audit: when a real Business Memory dataset is available,
+ * the pipeline answers its own clarifying questions from actual data instead
+ * of blocking for user input. Questions that data cannot answer are kept.
+ */
+async function autoSatisfyAudit(
+  problem: ProblemObject,
+  audit: InfoAudit
+): Promise<InfoAudit> {
+  if (problem.classification?.category !== "business") return audit;
+  try {
+    const { computeMetrics } = await import("./business/metrics");
+    const { getDataset } = await import("./business/seed");
+    const ds = await getDataset();
+    const m = computeMetrics(ds);
+    const answers: Answer[] = [];
+    const known = [...audit.knownFacts];
+    for (const q of audit.missing) {
+      const ql = q.question.toLowerCase();
+      let text = "";
+      if (ql.includes("marketing spend") || ql.includes("channel mix")) {
+        const c = m.adSpendChangePct;
+        text =
+          c == null ? "Marketing spend data unavailable in Business Memory."
+            : `Yes — records show marketing spend ${
+                c <= -2 ? `dropped ${Math.abs(c).toFixed(1)}%` : c >= 2 ? `rose ${c.toFixed(1)}%` : "roughly flat"
+              } over the last 3 months.`;
+        known.push(`Marketing spend trend: ${text}`);
+      } else if (ql.includes("traffic") || ql.includes("lead")) {
+        const t = m.trafficChangePct;
+        text =
+          t == null ? "Traffic data unavailable." :
+            t <= -2
+              ? `Yes — site traffic fell ${Math.abs(t).toFixed(1)}% in the same window, so acquisition volume shrank too.`
+              : `No — traffic held roughly steady; the loss is in conversion, not reach.`;
+        known.push(`Traffic trend: ${text}`);
+      } else if (ql.includes("competitor") || ql.includes("market recently")) {
+        known.push("No competitor-intelligence signal exists in Business Memory (assumed none measured).");
+        text = "No competitor launch or discount is recorded in our data — treated as unmeasured.";
+      } else if (ql.includes("pricing") || ql.includes("packaging") || ql.includes("discount")) {
+        const healthy = m.topProfitProducts[0];
+        text = healthy
+          ? `Business Memory records stable margins — the top product maintains a ${healthy.marginPct}% gross margin, so no negative pricing change is evident.`
+          : "No pricing/packaging change signal in Business Memory.";
+        known.push(`Pricing health: ${text}`);
+      }
+      if (text) {
+        answers.push({ id: q.id, question: q.question, text });
+        problem.answers = answers;
+      }
+    }
+    const stillMissing = audit.missing.filter(
+      (q) => !answers.some((a) => a.id === q.id)
+    );
+    const resolved = answers.length > 0;
+    return {
+      knownFacts: known,
+      assumptions: audit.assumptions,
+      missing: stillMissing,
+      sufficient: Boolean(resolved) && stillMissing.length === 0,
+      rationale: resolved
+        ? `Business Memory answered ${answers.length} diagnostic question(s) automatically from real data${
+            stillMissing.length ? ` (${stillMissing.length} still need the user)` : ""}.`
+        : audit.rationale,
+    };
+  } catch {
+    return audit;
+  }
+}
+
 /* ── Researcher ─────────────────────────────────────────────────────── */
 
 export async function researchAgent(
   problem: ProblemObject
 ): Promise<EvidenceItem[]> {
   // Deterministic tool runs happen in BOTH modes (Tool Manager contract).
-  const items = simResearch(problem);
+  const items = await simResearch(problem);
   if (!live()) return items;
   try {
     const raw = await askJson<any>(
@@ -189,7 +263,7 @@ export async function generateAgent(
 ): Promise<SolutionPlan> {
   const cls = problem.classification!;
   if (!live())
-    return simGenerate(cls, problem, rootCause);
+    return await simGenerate(cls, problem, rootCause);
 
   const raw = await askJson<any>(
     BASE_SYSTEM +

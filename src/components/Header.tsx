@@ -1,10 +1,10 @@
 "use client";
 
-import { listTools } from "@/lib/tools";
+import { listToolsMeta } from "@/lib/tools-manifest";
 import type { Phase } from "@/hooks/useSolveSession";
 
 export default function Header({ mode, phase }: { mode: "live" | "simulated"; phase: Phase }) {
-  const tools = listTools().length;
+  const tools = listToolsMeta().length;
   return (
     <header className="border-b border-[var(--line)] px-6 py-3 flex items-center justify-between sticky top-0 z-20 backdrop-blur bg-[rgba(7,10,16,0.8)]">
       <div className="flex items-center gap-3">

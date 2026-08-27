@@ -22,16 +22,107 @@ const clamp = (n: number) => Math.max(2, Math.min(97, Math.round(n)));
 
 /* ── Researcher: turn tools + user answers into evidence items ───────── */
 
-export function simResearch(problem: ProblemObject): EvidenceItem[] {
+export async function simResearch(problem: ProblemObject): Promise<EvidenceItem[]> {
   const category = problem.classification?.category ?? "business";
-  const outputs = runTools(["metrics-analyzer", "cause-checklist", "benchmark-recall"], {
+  const toolNames =
+    category === "business"
+      ? ["business-memory", "metrics-analyzer", "cause-checklist", "benchmark-recall"]
+      : ["metrics-analyzer", "cause-checklist", "benchmark-recall"];
+  const outputs = await runTools(toolNames, {
     text: problem.rawProblem,
     category,
   });
 
   const items: EvidenceItem[] = [];
   let n = 1;
+
+  /* Business Memory output is translated into concrete, data-backed evidence
+   * items — every statement cites the real dataset (company, %, product names). */
+  const memory = outputs.find((o) => o.tool === "business-memory");
+  if (memory && !memory.data.unavailable) {
+    const d = memory.data as {
+      company?: string;
+      industry?: string;
+      months?: number;
+      ytdRevenue?: number;
+      revenueChangePct?: number | null;
+      trafficChangePct?: number | null;
+      adSpendChangePct?: number | null;
+      returningShareDropPct?: number | null;
+      inactive90Count?: number;
+      stockoutCount?: number;
+      topProducts?: { name: string; revenue: number }[];
+      profitLeaders?: { name: string; marginPct: number; grossProfit: number }[];
+      topProfitProduct?: string | null;
+      topProfitMarginPct?: number | null;
+      topProfitGrossProfit?: number | null;
+    };
+    if (d.revenueChangePct != null && d.revenueChangePct <= -1) {
+      items.push({
+        id: `E${n++}`,
+        source: "business-memory",
+        content: `Real revenue data shows a ${Math.abs(d.revenueChangePct).toFixed(1)}% decline over the last 3 months (${d.company}). This quantifies the problem directly.`,
+        supports: ["H3", "H1"],
+        contradicts: [],
+      });
+    }
+    if (d.adSpendChangePct != null && d.adSpendChangePct <= -2) {
+      items.push({
+        id: `E${n++}`,
+        source: "business-memory",
+        content: `Marketing/ad spend actually FELL ${Math.abs(d.adSpendChangePct).toFixed(1)}% per Business Memory — directly validates under-investment in the funnel.`,
+        supports: ["H3"],
+        contradicts: [],
+      });
+    }
+    if (d.trafficChangePct != null && d.trafficChangePct <= -2) {
+      items.push({
+        id: `E${n++}`,
+        source: "business-memory",
+        content: `Site traffic declined ${Math.abs(d.trafficChangePct).toFixed(1)}% in the same window — top-of-funnel is shrinking, not just conversion.`,
+        supports: ["H1", "H3"],
+        contradicts: [],
+      });
+    }
+    if ((d.inactive90Count ?? 0) > 0) {
+      items.push({
+        id: `E${n++}`,
+        source: "business-memory",
+        content: `${d.inactive90Count} previous customers have no orders in 90+ days — repeat business is leaking.`,
+        supports: ["H1"],
+        contradicts: [],
+      });
+    }
+    if (d.topProfitProduct && d.topProfitMarginPct != null) {
+      items.push({
+        id: `E${n++}`,
+        source: "business-memory",
+        content: `Profit engine is ${d.topProfitProduct} at ${d.topProfitMarginPct}% gross margin (৳${(d.topProfitGrossProfit ?? 0).toLocaleString()} gp). Price/margin structure is healthy.`,
+        supports: [],
+        contradicts: ["H4"],
+      });
+    }
+    if ((d.stockoutCount ?? 0) > 0) {
+      items.push({
+        id: `E${n++}`,
+        source: "business-memory",
+        content: `${d.stockoutCount} product(s) had stockout days last month while demand stayed high — lost-sales channel exists.`,
+        supports: ["H3"],
+        contradicts: [],
+      });
+    }
+  } else {
+    items.push({
+      id: `E${n++}`,
+      source: "business-memory",
+      content: memory?.summary ?? "Business Memory not connected — proceeding on statement-provided signals only.",
+      supports: [],
+      contradicts: [],
+    });
+  }
+
   for (const out of outputs) {
+    if (out.tool === "business-memory") continue;
     items.push({
       id: `E${n++}`,
       source: out.tool,
@@ -190,15 +281,41 @@ export function simSimulate(cls: Classification): SimulationScenario[] {
 
 /* ── Generator: convert surviving diagnosis into an actionable plan ──── */
 
-export function simGenerate(
+export async function simGenerate(
   cls: Classification,
   problem: ProblemObject,
   rootCause: ConfidenceUpdate
-): SolutionPlan {
+): Promise<SolutionPlan> {
   const pct = problem.rawProblem.match(/(\d+(?:\.\d+)?)\s*%/)?.[0];
   const subject =
     cls.category === "technical" ? "the affected system"
       : cls.category === "personal" ? "your routine" : "revenue";
+
+  /* Data-driven business grounding: pull real product/profit/trend facts. */
+  let business: {
+    topProduct?: string;
+    profitProduct?: string;
+    profitMarginPct?: number;
+    inactiveCount?: number;
+    trendPct?: number | null;
+  } = {};
+  if (cls.category === "business") {
+    try {
+      const { computeMetrics } = await import("./business/metrics");
+      const { getDataset } = await import("./business/seed");
+      const ds = await getDataset();
+      const m = computeMetrics(ds);
+      business = {
+        topProduct: m.topProducts[0]?.product.name,
+        profitProduct: m.topProfitProducts[0]?.product.name,
+        profitMarginPct: m.topProfitProducts[0]?.marginPct,
+        inactiveCount: m.inactive90.length,
+        trendPct: m.revenueChangePct,
+      };
+    } catch {
+      /* fall through to generic plan */
+    }
+  }
 
   if (cls.category === "personal") {
     return {
@@ -254,17 +371,23 @@ export function simGenerate(
     };
   }
 
+  const dataAnchor = business.profitProduct
+    ? business.topProduct
+      ? `Real records show ${business.topProduct} is the revenue leader and ${business.profitProduct} is the profit engine at ${business.profitMarginPct ?? 0}% margin`
+      : `Real records show ${business.profitProduct} is the profit engine at ${business.profitMarginPct ?? 0}% margin`
+    : subject;
+
   return {
     headline: `Revenue recovery plan targeting the dominant driver: ${rootCause.statement.toLowerCase()}`,
     diagnosis: `Evidence analysis elevates "${rootCause.statement}" to ${rootCause.after}% confidence as the primary cause${
       pct ? ` of the reported ${pct} decline` : ""
-    }. ${rootCause.reasoning}`,
+    }. ${rootCause.reasoning}. Data check: ${dataAnchor}${business.trendPct != null ? `, with revenue trending ${business.trendPct.toFixed(1)}%` : ""}.`,
     rootCauses: [rootCause.statement],
     steps: [
-      { title: "Full-funnel diagnostic (48 hours)", description: "Pull sales by segment/channel and overlay marketing spend, traffic, conversion and any price changes on one timeline. Confirm the dominant leak with data, not opinion.", owner: "Growth analyst", timeline: "Day 1–2", priority: "critical" },
-      { title: "Stop the bleeding in the worst channel", description: `Reallocate budget away from the weakest-performing channel identified in step 1${pct ? ` and set weekly checkpoints to recover the ${pct} gap` : ""}.`, owner: "Marketing lead", timeline: "Week 1", priority: "critical" },
-      { title: "Launch win-back motion", description: "Target lapsed customers with a time-boxed offer; measure redemption separately from new-acquisition promos.", owner: "Sales + CRM", timeline: "Week 1–3", priority: "high" },
-      { title: "Pricing/packaging experiment", description: "Test one alternative price point or bundle against control on 10–20% of traffic for two weeks.", owner: "Product marketing", timeline: "Week 2–4", priority: "medium" },
+      { title: "Full-funnel diagnostic (48 hours)", description: `Pull sales by segment/channel and overlay marketing spend, traffic, conversion and any price changes on one timeline. Confirm the dominant leak with data, not opinion${business.topProduct ? ` — start with the ${business.topProduct} line` : ""}.`, owner: "Growth analyst", timeline: "Day 1–2", priority: "critical" },
+      { title: "Stop the bleeding in the worst channel", description: `Reallocate budget away from the weakest-performing channel identified in step 1${pct ? ` and set weekly checkpoints to recover the ${pct} gap` : ""}${business.profitProduct ? `; protect ${business.profitProduct} (${business.profitMarginPct ?? 0}% margin) shelf placement and promotion` : ""}.`, owner: "Marketing lead", timeline: "Week 1", priority: "critical" },
+      { title: "Launch win-back motion", description: `Target the ${business.inactiveCount ?? 0} lapsed customers with a time-boxed offer; measure redemption separately from new-acquisition promos.`, owner: "Sales + CRM", timeline: "Week 1–3", priority: "high" },
+      { title: "Pricing/packaging experiment", description: "Test one alternative price point or bundle against control on 10–20% of traffic for two weeks — lean on healthy-margin products first.", owner: "Product marketing", timeline: "Week 2–4", priority: "medium" },
       { title: "Install a weekly revenue command dashboard", description: "Single screen: pipeline coverage, channel CAC, conversion rate, churn — reviewed every Monday with owners named per metric.", owner: "Ops", timeline: "Week 2 → ongoing", priority: "high" },
     ],
     metrics: [
@@ -274,14 +397,15 @@ export function simGenerate(
     ],
     risks: [
       { risk: "Misattributing cause and cutting the wrong channel", mitigation: "Step 1 diagnostic gates all reallocation decisions." },
-      { risk: "Discounts eroding margin permanently", mitigation: "All offers time-boxed and segmented to lapsed customers only." },
+      { risk: "Discounts eroding margin permanently", mitigation: "All offers time-boxed and segmented to lapsed customers only; exclude the highest-margin SKUs from blanket discounts." },
       { risk: "Team bandwidth stretched across five workstreams", mitigation: "Strict priority order; quick wins are deliberately low-effort." },
     ],
     quickWins: [
       "Pause bottom-decile ad sets today",
       "Personal outreach to top-20 at-risk accounts this week",
       "Re-engage warm leads who went quiet in the decline window",
-    ],
+      business.profitProduct ? `Feature ${business.profitProduct} as the hero SKU in next campaign` : "Re-optimize the best-margin product listing",
+    ].slice(0, 3),
   };
 }
 
