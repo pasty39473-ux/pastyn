@@ -96,15 +96,15 @@ export async function runPhase2(sessionId: string, emit?: Emit): Promise<void> {
 
   /* INFORMATION GATHERING — research tools + answers become evidence */
   emitSafe(emit, { t: "stage", stage: "information_gathering", status: "start" });
-  await agentSpan(emit, "researcher", "running tool chain", async () => {
-    log("Tool Manager dispatching: metrics-analyzer → cause-checklist → benchmark-recall");
+  await agentSpan(emit, "researcher", "looking through your data", async () => {
+    log("Running: metrics check → cause checklist → benchmarks");
     problem.evidence = await researchAgent(problem);
     for (const item of problem.evidence) {
       emitSafe(emit, { t: "evidence", item });
-      log(`Evidence ${item.id} collected via ${item.source}`, undefined);
+      log(`Found evidence #${item.id} (from ${item.source})`, undefined);
     }
     problem.answers?.forEach((a) =>
-      log(`User answer merged into evidence pool: "${a.question.slice(0, 48)}…"`)
+      log(`Your answer noted: "${a.question.slice(0, 48)}…"`)
     );
   });
   await saveSession(problem);
@@ -113,8 +113,8 @@ export async function runPhase2(sessionId: string, emit?: Emit): Promise<void> {
 
   /* ANALYSIS — hypothesis confidences revised against evidence */
   emitSafe(emit, { t: "stage", stage: "analysis", status: "start" });
-  await agentSpan(emit, "analyst", "revising hypothesis confidences", async () => {
-    log("Hypothesis Engine: scoring every explanation against gathered evidence");
+  await agentSpan(emit, "analyst", "scoring each possible cause", async () => {
+    log("Weighing every possible cause against the evidence");
     problem.confidenceUpdates = await analyzeAgent(problem, problem.evidence ?? []);
     for (const update of problem.confidenceUpdates) {
       emitSafe(emit, { t: "hypothesis-update", update });
@@ -132,11 +132,11 @@ export async function runPhase2(sessionId: string, emit?: Emit): Promise<void> {
 
   /* SOLUTION TESTING — simulation */
   emitSafe(emit, { t: "stage", stage: "solution_testing", status: "start" });
-  await agentSpan(emit, "simulator", "stress-testing candidate solutions", async () => {
+  await agentSpan(emit, "simulator", "testing likely outcomes", async () => {
     problem.simulation = await simulateAgent(problem);
     emitSafe(emit, { t: "simulation", scenarios: problem.simulation });
     log(
-      `Simulation complete: ${problem.simulation.map((s) => `${s.name} (${s.probability}%)`).join(", ")}`
+      `Outcomes tested: ${problem.simulation.map((s) => `${s.name} (${s.probability}%)`).join(", ")}`
     );
   });
   await saveSession(problem);
@@ -160,27 +160,27 @@ export async function runPhase2(sessionId: string, emit?: Emit): Promise<void> {
     await agentSpan(
       emit,
       "generator",
-      attempts > 1 ? `regenerating after verifier feedback (attempt ${attempts})` : `anchored on ${rootCause.id}`,
+      attempts > 1 ? `rewriting plan after review (attempt ${attempts})` : `building a plan around ${rootCause.id}`,
       async () => {
         problem.solution = await generateAgent(problem, rootCause, problem.verification?.feedback);
         emitSafe(emit, { t: "solution", plan: problem.solution });
         log(
-          `Solution generated: "${problem.solution.headline}" (${problem.solution.steps.length} steps)`
+          `Plan drafted: "${problem.solution.headline}" (${problem.solution.steps.length} steps)`
         );
       }
     );
 
-    await agentSpan(emit, "verifier", `audit attempt ${attempts}`, async () => {
+    await agentSpan(emit, "verifier", "checking the plan", async () => {
       problem.verification = await verifyAgent(problem, attempts);
       emitSafe(emit, { t: "verification", result: problem.verification });
       log(
-        `Verification verdict: ${problem.verification.verdict} (score ${problem.verification.score})`,
+        `Plan review: ${problem.verification.verdict} (score ${problem.verification.score}/100)`,
         problem.verification.verdict === "PASS" ? "success" : "warn"
       );
     });
 
     if (problem.verification?.verdict === "PASS") break;
-    log(`Verifier returned RETRY — regenerating with feedback (attempt ${attempts}/${MAX_GENERATION_ATTEMPTS})`, "warn");
+    log(`Review asked for changes — rewriting (attempt ${attempts}/${MAX_GENERATION_ATTEMPTS})`, "warn");
     await saveSession(problem);
   }
 
@@ -198,5 +198,5 @@ export async function runPhase2(sessionId: string, emit?: Emit): Promise<void> {
   await saveSession(problem);
   snapshot();
   emitSafe(emit, { t: "final", final });
-  log("Problem Object sealed. Final plan ready.", "success");
+  log("Done — your plan is ready.", "success");
 }

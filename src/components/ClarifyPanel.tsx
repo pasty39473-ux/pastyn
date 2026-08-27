@@ -17,12 +17,12 @@ export default function ClarifyPanel({
     <section className="panel p-4 border-amber-500/30">
       <div className="flex items-center justify-between mb-1">
         <span className="text-[11px] uppercase tracking-[0.14em]" style={{ color: "var(--warn)" }}>
-          ⏸ SolveX needs your input
+          ⏸ A few quick questions first
         </span>
         <span className="chip">{questions.length} question(s)</span>
       </div>
       <p className="text-[12px] text-[var(--muted)] mb-4">
-        Each answer lets the system eliminate a hypothesis with evidence instead of guessing.
+        Your answers let SolveX rule out causes with your facts instead of guessing.
       </p>
 
       <div className="flex flex-col gap-4">
@@ -59,7 +59,7 @@ export default function ClarifyPanel({
         className="mt-5 w-full py-2.5 rounded-xl font-semibold text-black bg-gradient-to-r from-amber-300 to-cyan-300 disabled:opacity-40 hover:brightness-110 transition-all"
         type="button"
       >
-        Submit answers → resume pipeline
+        Submit answers → continue
       </button>
     </section>
   );

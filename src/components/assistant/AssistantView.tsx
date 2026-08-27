@@ -63,8 +63,8 @@ export default function AssistantView({
       const data = await res.json();
       if (data.mode === "solve") {
         setResult({
-          title: "Routed to the SolveX pipeline",
-          narrative: [data.message ?? "Processing your question as a full problem."],
+          title: "Handing this to Solver",
+          narrative: [data.message ?? "Working on your question as a full problem."],
           actions: [],
         });
         setTimeout(() => onSolveHandoff(data.problem ?? text), 900);
@@ -77,14 +77,14 @@ export default function AssistantView({
   return (
     <div className="max-w-[860px] mx-auto w-full py-5">
       <h1 className="text-xl font-bold mb-1">
-        SolveX <span className="text-cyan-400">Assistant</span>
+        Ask <span className="text-cyan-400">SolveX</span>
       </h1>
       <p className="text-[12px] text-[var(--muted)] mb-5">
-        Your AI Business Manager — answers computed from your own records, never generic advice.
+        Your AI business manager — answers come from your own records, never generic advice.
       </p>
 
       <section className="panel p-5">
-        <div className="text-[15px] font-semibold mb-4">What do you want to achieve?</div>
+        <div className="text-[15px] font-semibold mb-4">What do you want to know or do?</div>
 
         <div className="flex flex-col gap-2 mb-2">
           {goals.map((g) => (
@@ -127,7 +127,7 @@ export default function AssistantView({
             value={freeText}
             onChange={(e) => setFreeText(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && askFree()}
-            placeholder="Or ask anything about your business…"
+            placeholder="Or just ask anything about your business…"
             className="flex-1 bg-[var(--panel-2)] border border-[var(--line)] rounded-lg px-3.5 py-2.5 text-[13.5px] placeholder:text-[#4a5a70]"
           />
           <button
@@ -145,7 +145,7 @@ export default function AssistantView({
         <section className="panel p-5 mt-4 fade-in">
           {busy ? (
             <div className="mono text-[13px] text-[var(--muted)] animate-pulse">
-              Querying Business Memory · orders, customers, marketing…
+              Looking through your records · orders, customers, marketing…
             </div>
           ) : result ? (
             <>

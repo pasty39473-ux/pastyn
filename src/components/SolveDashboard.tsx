@@ -71,15 +71,15 @@ export default function SolveDashboard({
               className="chip hover:border-cyan-500/60 hover:text-cyan-300 transition-colors"
               type="button"
             >
-              ← new problem
+              ← solve something else
             </button>
             <span className="panel px-3 py-1.5 text-[12px] flex-1 min-w-0 truncate">
-              <span className="text-[var(--muted)] mr-2">problem:</span>“{problem!.rawProblem}”
+              <span className="text-[var(--muted)] mr-2">your problem:</span>“{problem!.rawProblem}”
             </span>
             {currentStage && (
               <span className="chip" style={{ color: "var(--accent)", borderColor: "rgba(34,211,238,.4)" }}>
                 {phase === "running" && <span className="animate-pulse">●</span>}
-                stage: {STAGE_LABELS[currentStage]}
+                now: {STAGE_LABELS[currentStage]}
               </span>
             )}
             {(phase === "running" || phase === "done") && (

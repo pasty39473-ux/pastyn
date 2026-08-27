@@ -12,7 +12,7 @@ export default function ClassificationCard({ problem }: { problem: ProblemObject
     <section className="panel p-4">
       <div className="flex items-center justify-between mb-3">
         <span className="text-[11px] uppercase tracking-[0.14em] text-[var(--muted)]">
-          Understanding
+          What SolveX understood
         </span>
         <div className="flex gap-1.5">
           <span className="chip" style={{ color: "var(--accent)", borderColor: "rgba(34,211,238,.4)" }}>
@@ -39,7 +39,7 @@ export default function ClassificationCard({ problem }: { problem: ProblemObject
         <div className="border-t border-[var(--line)] pt-3 grid sm:grid-cols-2 gap-3 text-[12px]">
           <div>
             <div className="text-[10px] uppercase tracking-widest text-emerald-400/80 mb-1.5">
-              Known facts
+              Facts we're using
             </div>
             <ul className="space-y-1 text-[var(--muted)]">
               {audit.knownFacts.map((f) => (
@@ -49,7 +49,7 @@ export default function ClassificationCard({ problem }: { problem: ProblemObject
           </div>
           <div>
             <div className="text-[10px] uppercase tracking-widest text-amber-400/80 mb-1.5">
-              Assumptions
+              What we're assuming
             </div>
             <ul className="space-y-1 text-[var(--muted)]">
               {audit.assumptions.map((a) => (

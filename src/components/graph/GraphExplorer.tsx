@@ -80,17 +80,17 @@ export default function GraphExplorer() {
   return (
     <div className="max-w-[1200px] mx-auto w-full py-5">
       <h1 className="text-xl font-bold mb-1">
-        Business Context <span className="text-cyan-400">Graph</span>
+        How everything <span className="text-cyan-400">connects</span>
       </h1>
       <p className="text-[12px] text-[var(--muted)] mb-5">
-        Entities and typed relationships — customer ─bought→ product, contacted_by employee,
-        belongs_to segment. SolveX traverses these connections to find what tables hide.
+        Customers, products, team and channels — and the links between them. SolveX uses these
+        connections to find answers the tables alone don't show. Pick something on the left to explore.
       </p>
 
       {discoveries.length > 0 && (
         <section className="panel p-4 mb-4" style={{ borderColor: "rgba(192,132,252,.35)" }}>
           <div className="text-[11px] uppercase tracking-[0.14em] text-purple-300/90 mb-3">
-            Multi-hop discoveries
+            Hidden connections found
           </div>
           <div className="flex flex-col gap-3">
             {discoveries.map((d) => (
@@ -148,7 +148,7 @@ export default function GraphExplorer() {
 
         <section className="panel p-4 min-h-[400px]">
           {loadingDetail ? (
-            <div className="mono text-[13px] text-[var(--muted)] animate-pulse">Traversing graph…</div>
+            <div className="mono text-[13px] text-[var(--muted)] animate-pulse">Loading…</div>
           ) : detail ? (
             <>
               <div className="flex items-center gap-2 mb-2">
@@ -164,7 +164,7 @@ export default function GraphExplorer() {
               </p>
 
               <div className="text-[11px] uppercase tracking-widest text-[var(--muted)] mb-2">
-                Relations ({detail.neighbors.length})
+                Connections ({detail.neighbors.length})
               </div>
               <div className="flex flex-col gap-1.5 max-h-[420px] overflow-y-auto pr-1">
                 {detail.neighbors.map((nb, i) => (
@@ -186,18 +186,18 @@ export default function GraphExplorer() {
                         className="ml-auto chip hover:border-cyan-500/60 hover:text-cyan-300"
                         style={nb.detail ? { marginLeft: 8 } : undefined}
                       >
-                        hop →
+                        explore
                       </button>
                     )}
                   </div>
                 ))}
                 {detail.neighbors.length === 0 && (
-                  <div className="text-[12.5px] text-[var(--muted)]">No relations in sampled view.</div>
+                  <div className="text-[12.5px] text-[var(--muted)]">No connections found in the sample.</div>
                 )}
               </div>
             </>
           ) : (
-            <div className="text-[13px] text-[var(--muted)]">Select an entity to inspect its neighborhood.</div>
+            <div className="text-[13px] text-[var(--muted)]">Pick a product, customer or team member from the list.</div>
           )}
         </section>
       </div>

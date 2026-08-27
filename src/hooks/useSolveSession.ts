@@ -81,7 +81,7 @@ export function useSolveSession() {
           case "agent":
             setAgentStatus((a) => ({ ...a, [evt.agent]: evt.status }));
             if (evt.status === "running")
-              addTrace(`${evt.agent} ▶ ${evt.note ?? "working…"}`, "info", evt.agent);
+              addTrace(evt.note ?? "working…", "info", evt.agent);
             break;
           case "log":
             addTrace(evt.message, evt.level ?? "info");
@@ -90,9 +90,9 @@ export function useSolveSession() {
             setProblem(evt.problem);
             break;
           case "hypothesis-update": {
-            const dir = evt.update.after >= evt.update.before ? "▲" : "▼";
+            const direction = evt.update.after >= evt.update.before ? "rose" : "fell";
             addTrace(
-              `Evidence revision: ${evt.update.id} ${dir} ${evt.update.before}% → ${evt.update.after}%`,
+              `Evidence ${direction}: ${evt.update.id} ${evt.update.before}% → ${evt.update.after}%`,
               evt.update.after >= evt.update.before ? "info" : "warn"
             );
             break;
@@ -135,7 +135,7 @@ export function useSolveSession() {
       setAgentStatus({});
       setStageStatus({});
       setProblem(null);
-      addTrace("PROBLEM INTAKE received — waking the Orchestrator…");
+      addTrace("Problem received — let's dig in.");
 
       try {
         const res = await fetch("/api/sessions", {
@@ -155,19 +155,19 @@ export function useSolveSession() {
           planner: "done",
           auditor: "done",
         });
-        addTrace(`Classified as ${data.session.classification.category} · ${data.session.classification.complexity}`);
-        addTrace(`Hypothesis Engine produced ${data.session.hypotheses.length} competing explanations`);
+        addTrace(`This looks like a ${data.session.classification.category} problem (${data.session.classification.complexity}).`);
+        addTrace(`Listed ${data.session.hypotheses.length} possible causes to investigate.`);
         const missing = data.session.audit.missing.length;
         addTrace(
           data.needsInput
-            ? `Audit complete — ${missing} clarifying question(s) needed`
-            : `Audit complete — no clarification needed, answered from Business Memory`,
+            ? `We've ${missing} question(s) for you to answer before continuing.`
+            : `No questions needed — answered from your company data.`,
           data.needsInput ? "warn" : "success"
         );
 
         if (data.needsInput) {
           setPhase("awaiting");
-          addTrace("PAUSED — SolveX needs your answers before analysis.", "warn");
+          addTrace("A few quick questions first.", "warn");
         } else {
           startStream(data.session.id);
         }
@@ -190,7 +190,7 @@ export function useSolveSession() {
           body: JSON.stringify({ answers }),
         });
         if (!res.ok) throw new Error("Failed to submit answers");
-        addTrace(`${answers.filter((a) => a.text.trim()).length} answer(s) merged into the Problem Object`, "success");
+        addTrace(`${answers.filter((a) => a.text.trim()).length} answer(s) saved — continuing.`, "success");
         startStream(problem.id);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Failed to submit answers");

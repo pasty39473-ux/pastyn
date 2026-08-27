@@ -36,17 +36,17 @@ export default function MemoryView() {
   if (!data)
     return (
       <div className="mono text-[13px] text-[var(--muted)] animate-pulse text-center py-16">
-        Loading Business Memory…
+        Loading company data…
       </div>
     );
 
   const maxRev = Math.max(...data.monthlyRevenue, 1);
   const kpiCards = [
-    { label: "YTD revenue", value: data.kpis.ytdRevenue, tone: "neutral" },
+    { label: "Revenue YTD", value: data.kpis.ytdRevenue, tone: "neutral" },
     { label: "Avg order", value: data.kpis.avgOrderValue, tone: "neutral" },
-    { label: "3-mo revenue trend", value: `${(data.kpis.revenueChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
-    { label: "Cold customers (90d+)", value: String(data.kpis.inactive90Count), tone: "warn" },
-    { label: "Site traffic trend", value: `${(data.kpis.trafficChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
+    { label: "Revenue trend (3 mo)", value: `${(data.kpis.revenueChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
+    { label: "Customers gone 90+ days", value: String(data.kpis.inactive90Count), tone: "warn" },
+    { label: "Traffic trend", value: `${(data.kpis.trafficChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
     { label: "Ad spend trend", value: `${(data.kpis.adSpendChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
   ];
 
@@ -58,6 +58,9 @@ export default function MemoryView() {
             <h1 className="text-xl font-bold">{data.profile.name}</h1>
             <p className="text-[12.5px] text-[var(--muted)] mt-1">
               {data.profile.industry} · {data.profile.location} · est. {data.profile.foundedYear}
+            </p>
+            <p className="text-[12px] text-[var(--muted)] mt-2">
+              These are the records SolveX actually reads — every answer, insight and plan is computed from this data.
             </p>
             <div className="flex gap-1.5 mt-2 flex-wrap">
               {data.goals.map((g) => (
@@ -93,7 +96,7 @@ export default function MemoryView() {
       </div>
 
       <section className="panel p-5">
-        <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--muted)] mb-3">Monthly revenue</div>
+        <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--muted)] mb-3">Revenue by month</div>
         <div className="flex items-end gap-2 h-[130px]">
           {data.monthlyRevenue.map((rev, i) => {
             const declining = i >= data.monthlyRevenue.length - 3;
@@ -115,21 +118,21 @@ export default function MemoryView() {
           })}
         </div>
         <div className="text-[11px] text-[var(--muted)] mt-2">
-          Returning-customer share by month:{" "}
+          Share of revenue from repeat customers by month:{" "}
           <span className="mono">{data.kpis.returningShareByMonth.map((s) => `${s}%`).join(" → ")}</span>
         </div>
       </section>
 
       <div className="grid md:grid-cols-2 gap-4">
         <section className="panel p-4">
-          <div className="text-[11px] uppercase tracking-[0.14em] text-emerald-400/90 mb-3">Top products</div>
+          <div className="text-[11px] uppercase tracking-[0.14em] text-emerald-400/90 mb-3">Best-selling products</div>
           <table className="w-full text-[12.5px]">
             <thead>
               <tr className="text-left text-[10px] uppercase tracking-wider text-[var(--muted)]">
                 <th className="pb-2">Product</th>
                 <th className="pb-2">Price</th>
                 <th className="pb-2">Revenue</th>
-                <th className="pb-2">Inv</th>
+                <th className="pb-2">Stock</th>
               </tr>
             </thead>
             <tbody>
@@ -146,7 +149,7 @@ export default function MemoryView() {
         </section>
 
         <section className="panel p-4">
-          <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--muted)] mb-3">Segments & people</div>
+          <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--muted)] mb-3">Customers & team</div>
           <div className="flex flex-wrap gap-2 mb-4">
             {data.segments.map((s) => (
               <span key={s.segment} className="chip normal-case tracking-normal">
@@ -165,11 +168,11 @@ export default function MemoryView() {
           {data.poorProducts.length > 0 && (
             <>
               <div className="text-[11px] uppercase tracking-widest mt-4 mb-2" style={{ color: "var(--warn)" }}>
-                Losing momentum
+                Products slowing down
               </div>
               {data.poorProducts.map((p) => (
                 <div key={p.name} className="text-[12.5px]" style={{ color: "var(--bad)" }}>
-                  ▼ {p.name} ({p.trendPct}% half-over-half)
+                  ▼ {p.name} ({p.trendPct}% vs. the previous period)
                 </div>
               ))}
             </>
@@ -178,7 +181,7 @@ export default function MemoryView() {
       </div>
 
       <p className="text-[11px] text-[#4a5a70] text-center pb-4">
-        Every SolveX answer above is computed against these records — never generic advice.
+        Everything SolveX shows you is computed against these records — never generic advice.
       </p>
     </div>
   );

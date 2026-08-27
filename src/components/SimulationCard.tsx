@@ -10,9 +10,9 @@ export default function SimulationCard({ problem }: { problem: ProblemObject }) 
     <section className="panel p-4">
       <div className="flex items-center justify-between mb-3">
         <span className="text-[11px] uppercase tracking-[0.14em] text-[var(--muted)]">
-          Solution testing · scenarios
+          What could happen
         </span>
-        <span className="chip">simulator</span>
+        <span className="chip">forecast</span>
       </div>
 
       <div className="flex flex-col gap-3">

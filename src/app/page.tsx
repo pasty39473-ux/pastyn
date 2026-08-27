@@ -11,11 +11,11 @@ import Header from "@/components/Header";
 type Tab = "pulse" | "assistant" | "memory" | "graph" | "solve";
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: "pulse", label: "Business Pulse" },
-  { id: "assistant", label: "Assistant" },
-  { id: "memory", label: "Business Memory" },
-  { id: "graph", label: "Context Graph" },
-  { id: "solve", label: "Deep Solve" },
+  { id: "pulse", label: "Dashboard" },
+  { id: "assistant", label: "Ask SolveX" },
+  { id: "memory", label: "Company data" },
+  { id: "graph", label: "Connections" },
+  { id: "solve", label: "Solve a problem" },
 ];
 
 export default function Home() {
@@ -64,10 +64,8 @@ export default function Home() {
       </main>
 
       <footer className="border-t border-[var(--line)] px-6 py-3 text-[11px] text-[var(--muted)] flex justify-between gap-4 flex-wrap">
-        <span>SolveX · proactive business intelligence + problem-processing pipeline</span>
-        <span className="mono">
-          monitoring → detection → investigation → insight → action
-        </span>
+        <span>SolveX · your business runs on your data, SolveX reads it for you</span>
+        <span className="mono">watch → notice → understand → act</span>
       </footer>
     </div>
   );

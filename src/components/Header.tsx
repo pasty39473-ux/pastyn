@@ -16,13 +16,13 @@ export default function Header({ mode, phase }: { mode: "live" | "simulated"; ph
             Solve<span className="text-cyan-400">X</span>
           </div>
           <div className="text-[11px] text-[var(--muted)] mt-0.5">
-            problem-processing system · not a chatbot
+            reads your business data · finds problems · suggests fixes
           </div>
         </div>
       </div>
 
       <div className="flex items-center gap-2">
-        <span className="chip">{tools} tools registered</span>
+        <span className="chip">{tools} AI tools</span>
         <span
           className="chip"
           style={{
@@ -34,7 +34,7 @@ export default function Header({ mode, phase }: { mode: "live" | "simulated"; ph
             className={`w-1.5 h-1.5 rounded-full ${phase === "running" ? "animate-pulse" : ""}`}
             style={{ background: mode === "live" ? "var(--good)" : "var(--warn)" }}
           />
-          {mode === "live" ? "Azure OpenAI · live" : "Simulated brain"}
+          {mode === "live" ? "Live AI" : "Simulated AI"}
         </span>
       </div>
     </header>

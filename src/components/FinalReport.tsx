@@ -83,7 +83,7 @@ export default function FinalReport({ problem }: { problem: ProblemObject }) {
         <div className="mt-3 flex flex-wrap gap-1.5">
           {plan.rootCauses.map((rc) => (
             <span key={rc} className="chip normal-case tracking-normal" style={{ color: "var(--bad)", borderColor: "rgba(251,113,133,.4)" }}>
-              root cause · {rc}
+              main cause · {rc}
             </span>
           ))}
         </div>
@@ -92,7 +92,7 @@ export default function FinalReport({ problem }: { problem: ProblemObject }) {
       <p className="text-[13.5px] text-[var(--muted)] leading-relaxed mt-3">{plan.diagnosis}</p>
 
       <h3 className="text-[11px] uppercase tracking-[0.14em] text-cyan-400 mt-5 mb-2">
-        Action plan
+        What to do
       </h3>
       <ol className="space-y-2.5">
         {plan.steps.map((s, i) => (
@@ -115,7 +115,7 @@ export default function FinalReport({ problem }: { problem: ProblemObject }) {
       <div className="grid sm:grid-cols-2 gap-4 mt-5">
         <div>
           <h3 className="text-[11px] uppercase tracking-[0.14em] text-emerald-400 mb-2">
-            Success metrics
+            How we'll know it worked
           </h3>
           <ul className="space-y-1.5 text-[12.5px]">
             {plan.metrics.map((m) => (
@@ -128,7 +128,7 @@ export default function FinalReport({ problem }: { problem: ProblemObject }) {
         </div>
         <div>
           <h3 className="text-[11px] uppercase tracking-[0.14em] text-amber-400 mb-2">
-            Risks & mitigations
+            Watch-outs & backups
           </h3>
           <ul className="space-y-1.5 text-[12.5px]">
             {plan.risks.map((r) => (

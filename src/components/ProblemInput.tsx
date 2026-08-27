@@ -3,9 +3,9 @@
 import { useState } from "react";
 
 const EXAMPLES = [
-  "My company's sales have dropped by 30% in the last 3 months.",
-  "Our API p99 latency tripled after last week's deploy.",
-  "I can't stay focused while studying for my certification exam.",
+  "Revenue dropped about 15% in the last 3 months — why?",
+  "Our app got much slower after last week's update.",
+  "I can't seem to focus when I study for exams.",
 ];
 
 export default function ProblemInput({
@@ -21,18 +21,18 @@ export default function ProblemInput({
     <div className="fade-in w-full max-w-2xl mx-auto flex flex-col gap-6 py-10">
       <div className="text-center">
         <h1 className="text-3xl font-bold tracking-tight">
-          Give SolveX a <span className="text-cyan-400">real problem</span>.
+          Tell SolveX about a <span className="text-cyan-400">problem</span>.
         </h1>
         <p className="text-[var(--muted)] mt-2 max-w-xl mx-auto">
-          It will classify it, plan the work, generate competing hypotheses, gather evidence,
-          test candidate solutions and return an actionable plan — with every step traced.
+          SolveX looks at your data and your description, works out the likely causes,
+          and hands you a practical action plan — with every step shown as it happens.
         </p>
       </div>
 
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder={"Describe the problem…\ne.g. \"My company's sales have dropped by 30% in the last 3 months.\""}
+        placeholder={"Describe the problem…\ne.g. \"Revenue dropped about 15% in the last 3 months — why?\""}
         rows={4}
         className="panel w-full p-4 resize-none text-[15px] leading-relaxed placeholder:text-[#4a5a70] transition-all"
         onKeyDown={(e) => {
@@ -60,12 +60,12 @@ export default function ProblemInput({
         className="mx-auto px-8 py-3 rounded-xl font-semibold text-black bg-gradient-to-r from-cyan-400 to-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed hover:brightness-110 transition-all"
         type="button"
       >
-        {busy ? "Orchestrator working…" : "Process this problem →"}
+        {busy ? "Working…" : "Analyze this problem →"}
       </button>
 
       <p className="text-center text-xs text-[var(--muted)]">
-        Pipeline: Intake → Classifier → Planner → Audit → Hypotheses → Research/Analysis/Simulation →
-        Generator ⇄ Verifier → Final Plan
+        In a minute SolveX will show: what it understood → the likely causes → the evidence →
+        a plan you can act on.
       </p>
     </div>
   );

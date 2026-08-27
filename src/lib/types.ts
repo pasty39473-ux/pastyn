@@ -21,13 +21,13 @@ export const STAGES = [
 export type ProblemStage = (typeof STAGES)[number];
 
 export const STAGE_LABELS: Record<ProblemStage, string> = {
-  created: "Problem Created",
-  understanding: "Understanding",
-  information_gathering: "Information Gathering",
-  hypothesis_generation: "Hypothesis Generation",
-  analysis: "Analysis",
-  solution_testing: "Solution Testing",
-  final_result: "Final Result",
+  created: "Started",
+  understanding: "Understand the problem",
+  information_gathering: "Gather facts",
+  hypothesis_generation: "Likely causes",
+  analysis: "Weigh the evidence",
+  solution_testing: "Test the fix",
+  final_result: "Your plan",
 };
 
 export type AgentId =

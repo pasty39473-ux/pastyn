@@ -20,9 +20,9 @@ const SEVERITY_COLOR: Record<Insight["severity"], string> = {
 };
 
 const KIND_LABEL: Record<Insight["kind"], string> = {
-  opportunity: "Opportunity Detected",
-  risk: "Problem Detected",
-  trend: "Trend Detected",
+  opportunity: "Opportunity",
+  risk: "Problem",
+  trend: "Trend",
 };
 
 function WhyPanel({ insight, onAction }: { insight: Insight; onAction: (m: string) => void }) {
@@ -49,7 +49,7 @@ function WhyPanel({ insight, onAction }: { insight: Insight; onAction: (m: strin
   if (loading)
     return (
       <div className="mono text-[12px] text-[var(--muted)] mt-3 animate-pulse">
-        SolveX Investigation · tracing causes through the context graph…
+        SolveX is investigating — tracing possible causes…
       </div>
     );
   if (!pack) return null;
@@ -74,7 +74,7 @@ function WhyPanel({ insight, onAction }: { insight: Insight; onAction: (m: strin
       </div>
 
       <div className="flex items-center gap-3 mb-3">
-        <span className="text-[12px] text-[var(--muted)]">Confidence:</span>
+        <span className="text-[12px] text-[var(--muted)]">How sure:</span>
         <span
           className="chip"
           style={{
@@ -89,7 +89,7 @@ function WhyPanel({ insight, onAction }: { insight: Insight; onAction: (m: strin
           type="button"
           className="chip hover:border-cyan-500/60 hover:text-cyan-300 transition-colors"
         >
-          {showEvidence ? "Hide Evidence" : "See Evidence"}
+          {showEvidence ? "Hide Evidence" : "See the data"}
         </button>
       </div>
 
@@ -106,7 +106,7 @@ function WhyPanel({ insight, onAction }: { insight: Insight; onAction: (m: strin
 
       {pack.graphPath && (
         <div className="mb-4 rounded-lg border border-[var(--line)] p-3">
-          <div className="text-[10px] uppercase tracking-widest text-purple-300/80 mb-1.5">Graph discovery path</div>
+          <div className="text-[10px] uppercase tracking-widest text-purple-300/80 mb-1.5">How we connected the dots</div>
           {pack.graphPath.map((h, i) => (
             <div key={i} className="mono text-[11.5px] text-[var(--muted)]">
               {h.from} <span className="text-purple-300">─{h.via}→</span> {h.to}
@@ -124,9 +124,8 @@ function WhyPanel({ insight, onAction }: { insight: Insight; onAction: (m: strin
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[13px] font-medium">{p.title}</div>
-              <div className="text-[11.5px] text-[var(--muted)]">
-                Expected Impact:{" "}
-                <span style={{ color: p.impactLevel === "High" ? "var(--good)" : "var(--warn)" }}>{p.impactLevel}</span> · {p.impactLabel}
+              <div className="text-[12px] text-[var(--muted)]">
+                Expected impact: <span style={{ color: p.impactLevel === "High" ? "var(--good)" : "var(--warn)" }}>{p.impactLevel}</span> · {p.impactLabel}
               </div>
             </div>
             <ActionButton action={p.action} insightId={p.insightId || insight.id} onDone={onAction} />
@@ -256,11 +255,11 @@ export default function PulseView() {
 
   const kpis = metrics
     ? [
-        { label: "8-mo revenue", value: `৳${Math.round(metrics.ytdRevenue / 1000)}k`, tone: "neutral" },
-        { label: "3-mo revenue trend", value: `${(metrics.revenueChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
-        { label: "Cold customers", value: String(metrics.inactive90.length), tone: "warn" },
-        { label: "Traffic", value: `${(metrics.trafficChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
-        { label: "Ad spend", value: `${(metrics.adSpendChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
+        { label: "Revenue (8 mo)", value: `৳${Math.round(metrics.ytdRevenue / 1000)}k`, tone: "neutral" },
+        { label: "Revenue trend", value: `${(metrics.revenueChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
+        { label: "Gone 90+ days", value: String(metrics.inactive90.length), tone: "warn" },
+        { label: "Traffic trend", value: `${(metrics.trafficChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
+        { label: "Ad spend trend", value: `${(metrics.adSpendChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
       ]
     : [];
 
@@ -272,10 +271,10 @@ export default function PulseView() {
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-xl font-bold">
-            Business <span className="text-cyan-400">Pulse</span>
+            Your business at a <span className="text-cyan-400">glance</span>
           </h1>
           <p className="text-[12px] text-[var(--muted)] mt-0.5">
-            Data Monitoring Engine → Change Detection → AI Investigation → Action Recommendation. Proactive, not reactive.
+            SolveX watches your records, spots what changed, and tells you what to do about it.
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
@@ -307,7 +306,7 @@ export default function PulseView() {
 
       {loading ? (
         <div className="mono text-[13px] text-[var(--muted)] animate-pulse py-10 text-center">
-          Monitoring engine scanning sales · customers · inventory · marketing · finance…
+          Checking sales · customers · inventory · marketing…
         </div>
       ) : (
         <>
@@ -319,7 +318,7 @@ export default function PulseView() {
                   <span style={{ color: "var(--bad)" }}>⚠</span>
                   <div>
                     <div className="font-semibold text-[14px]">{prioritySource.headline}</div>
-                    <div className="text-[11.5px] text-[var(--muted)]">Investigation ready — ranked fixes with expected impact.</div>
+                    <div className="text-[11.5px] text-[var(--muted)]">Here's what to do first — ranked by expected impact.</div>
                   </div>
                 </div>
                 <button
@@ -328,7 +327,7 @@ export default function PulseView() {
                   className="px-4 py-1.5 rounded-lg text-[13px] font-semibold border"
                   style={{ borderColor: "var(--bad)", color: "var(--bad)" }}
                 >
-                  {priorityOpen ? "Hide plan" : "Show recovery plan"}
+                  {priorityOpen ? "Hide plan" : "See the plan"}
                 </button>
               </div>
               {priorityOpen && (

@@ -20,10 +20,10 @@ export default function HypothesisBoard({
     <section className="panel p-4">
       <div className="flex items-center justify-between mb-3">
         <span className="text-[11px] uppercase tracking-[0.14em] text-[var(--muted)]">
-          Hypothesis board
+          Possible causes
         </span>
         <span className="chip">
-          {updates.length > 0 ? "post-evidence" : "initial priors"}
+          {updates.length > 0 ? "after checking data" : "first guesses"}
         </span>
       </div>
 
@@ -79,7 +79,7 @@ export default function HypothesisBoard({
                   <span>⚡ {u.reasoning}</span>
                 ) : (
                   <span>
-                    Prior rationale: {h.rationale} · Needs: {h.evidenceNeeded.join(", ") || "—"}
+                    Why we think so: {h.rationale} · What would prove it: {h.evidenceNeeded.join(", ") || "—"}
                   </span>
                 )}
               </div>
@@ -90,7 +90,7 @@ export default function HypothesisBoard({
 
       {updates.length === 0 && (
         <p className="text-[11px] text-[#3d4d63] mt-3">
-          Confidences revise automatically as evidence arrives during analysis.
+          The percentages update automatically as SolveX checks your data.
         </p>
       )}
     </section>
