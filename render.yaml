@@ -12,13 +12,7 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # Optional — leave empty to run the Simulated Brain (fully functional).
-      # Fill these in Render's dashboard to power agents with Azure OpenAI.
-      - key: AZURE_OPENAI_ENDPOINT
-        sync: false
-      - key: AZURE_OPENAI_API_KEY
-        sync: false
-      - key: AZURE_OPENAI_DEPLOYMENT
-        sync: false
-      - key: AZURE_OPENAI_API_VERSION
-        value: "2024-10-21"
+      # Optional — the app runs the Simulated Brain with no external keys.
+      # To power agents with Azure OpenAI, add these in Render → Environment:
+      #   AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_OPENAI_DEPLOYMENT,
+      #   AZURE_OPENAI_API_VERSION (e.g. 2024-10-21)
