@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "SolveX — Problem Processing System",
+  title: "PASTYN — Business Intelligence",
   description:
-    "Give SolveX a real problem. It classifies it, plans the work, generates competing hypotheses, gathers evidence, tests solutions and returns an actionable plan.",
+    "PASTYN turns business data into clear problems, evidence, decisions and actionable plans.",
 };
 
 export default function RootLayout({

@@ -381,7 +381,11 @@ export async function simGenerate(
     headline: `Revenue recovery plan targeting the dominant driver: ${rootCause.statement.toLowerCase()}`,
     diagnosis: `Evidence analysis elevates "${rootCause.statement}" to ${rootCause.after}% confidence as the primary cause${
       pct ? ` of the reported ${pct} decline` : ""
-    }. ${rootCause.reasoning}. Data check: ${dataAnchor}${business.trendPct != null ? `, with revenue trending ${business.trendPct.toFixed(1)}%` : ""}.`,
+    }. ${rootCause.reasoning}. Data check: ${dataAnchor}${
+      business.trendPct != null
+        ? `, with revenue ${business.trendPct >= 0 ? "up" : "down"} ${Math.abs(business.trendPct).toFixed(1)}% over the last 3 months`
+        : ""
+    }.`,
     rootCauses: [rootCause.statement],
     steps: [
       { title: "Full-funnel diagnostic (48 hours)", description: `Pull sales by segment/channel and overlay marketing spend, traffic, conversion and any price changes on one timeline. Confirm the dominant leak with data, not opinion${business.topProduct ? ` — start with the ${business.topProduct} line` : ""}.`, owner: "Growth analyst", timeline: "Day 1–2", priority: "critical" },

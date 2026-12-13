@@ -41,13 +41,16 @@ export default function MemoryView() {
     );
 
   const maxRev = Math.max(...data.monthlyRevenue, 1);
+  const trendTone = (v: number | null | undefined) => ((v ?? 0) >= 0 ? "good" : "bad");
+  const signedPct = (v: number | null | undefined) => `${(v ?? 0) >= 0 ? "+" : ""}${(v ?? 0).toFixed(1)}%`;
+  const revenueFalling = (data.kpis.revenueChangePct ?? 0) < 0;
   const kpiCards = [
     { label: "Revenue YTD", value: data.kpis.ytdRevenue, tone: "neutral" },
     { label: "Avg order", value: data.kpis.avgOrderValue, tone: "neutral" },
-    { label: "Revenue trend (3 mo)", value: `${(data.kpis.revenueChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
+    { label: "Revenue trend (3 mo)", value: signedPct(data.kpis.revenueChangePct), tone: trendTone(data.kpis.revenueChangePct) },
     { label: "Customers gone 90+ days", value: String(data.kpis.inactive90Count), tone: "warn" },
-    { label: "Traffic trend", value: `${(data.kpis.trafficChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
-    { label: "Ad spend trend", value: `${(data.kpis.adSpendChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
+    { label: "Traffic trend", value: signedPct(data.kpis.trafficChangePct), tone: trendTone(data.kpis.trafficChangePct) },
+    { label: "Ad spend trend", value: signedPct(data.kpis.adSpendChangePct), tone: trendTone(data.kpis.adSpendChangePct) },
   ];
 
   return (
@@ -60,7 +63,7 @@ export default function MemoryView() {
               {data.profile.industry} · {data.profile.location} · est. {data.profile.foundedYear}
             </p>
             <p className="text-[12px] text-[var(--muted)] mt-2">
-              These are the records SolveX actually reads — every answer, insight and plan is computed from this data.
+              These are the records PASTYN actually reads — every answer, insight and plan is computed from this data.
             </p>
             <div className="flex gap-1.5 mt-2 flex-wrap">
               {data.goals.map((g) => (
@@ -87,7 +90,7 @@ export default function MemoryView() {
             <div className="text-[9.5px] uppercase tracking-widest text-[var(--muted)]">{k.label}</div>
             <div
               className="mono text-[15px] font-semibold"
-              style={{ color: k.tone === "bad" ? "var(--bad)" : k.tone === "warn" ? "var(--warn)" : "var(--text)" }}
+              style={{ color: k.tone === "bad" ? "var(--bad)" : k.tone === "warn" ? "var(--warn)" : k.tone === "good" ? "var(--good)" : "var(--text)" }}
             >
               {k.value}
             </div>
@@ -99,7 +102,7 @@ export default function MemoryView() {
         <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--muted)] mb-3">Revenue by month</div>
         <div className="flex items-end gap-2 h-[130px]">
           {data.monthlyRevenue.map((rev, i) => {
-            const declining = i >= data.monthlyRevenue.length - 3;
+            const declining = revenueFalling && i >= data.monthlyRevenue.length - 3;
             return (
               <div key={i} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
                 <span className="mono text-[9.5px] text-[var(--muted)]">{Math.round(rev / 1000)}k</span>
@@ -181,7 +184,7 @@ export default function MemoryView() {
       </div>
 
       <p className="text-[11px] text-[#4a5a70] text-center pb-4">
-        Everything SolveX shows you is computed against these records — never generic advice.
+        Everything PASTYN shows you is computed against these records — never generic advice.
       </p>
     </div>
   );

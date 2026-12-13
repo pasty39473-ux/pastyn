@@ -32,7 +32,7 @@ export default function ActionButton({
       return;
     }
     if (action.kind === "view_graph") {
-      window.dispatchEvent(new CustomEvent("solvox:goto-graph"));
+      window.dispatchEvent(new CustomEvent("pastyn:goto-graph"));
       onDone?.("Opened the Context Graph tab.");
       return;
     }

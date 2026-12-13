@@ -90,7 +90,7 @@ export default function HypothesisBoard({
 
       {updates.length === 0 && (
         <p className="text-[11px] text-[#3d4d63] mt-3">
-          The percentages update automatically as SolveX checks your data.
+          The percentages update automatically as PASTYN checks your data.
         </p>
       )}
     </section>

@@ -14,7 +14,7 @@ import { getSession, newId, saveSession } from "./memory";
 import { topHypothesis } from "./simulated-solver";
 import type { AgentId, Emit, FinalResult, ProblemObject, StreamEvent } from "./types";
 
-/* ── SOLVEX BRAIN · ORCHESTRATOR ────────────────────────────────────────
+/* ── PASTYN BRAIN · ORCHESTRATOR ────────────────────────────────────────
  * The Orchestrator never solves anything itself. It decides what the
  * problem is, how complex it is, which agents work and in what order,
  * whether information suffices, when to pause for user input, and when

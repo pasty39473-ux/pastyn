@@ -10,6 +10,10 @@ export async function GET() {
   try {
     const ds = await getDataset();
     const m = computeMetrics(ds);
+    const channels = new Set([
+      ...ds.marketingSpend.map((x) => x.channel),
+      ...ds.customers.map((c) => c.preferredChannel),
+    ]);
     return NextResponse.json({
       profile: ds.profile,
       months: ds.months,
@@ -18,7 +22,7 @@ export async function GET() {
         customers: ds.customers.length,
         employees: ds.employees.length,
         orders: ds.orders.length,
-        channels: 5,
+        channels: channels.size,
       },
       employees: ds.employees,
       topProducts: m.topProducts.slice(0, 5).map((t) => ({
@@ -35,7 +39,7 @@ export async function GET() {
         units: t.units,
       })),
       poorProducts: m.poorProducts.map((p) => ({ name: p.product.name, trendPct: p.trendPct })),
-      segments: (["vip", "loyal", "returning", "new"] as const).map((s) => ({
+      segments: [...new Set(ds.customers.map((c) => c.segment))].map((s) => ({
         segment: s,
         count: ds.customers.filter((c) => c.segment === s).length,
       })),

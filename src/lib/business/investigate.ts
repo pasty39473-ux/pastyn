@@ -1,6 +1,6 @@
 import { computeMetrics, money, moneyRange } from "./metrics";
 import { getDataset } from "./seed";
-import type { EvidenceLine, Metrics, PriorityItem, WhyPack } from "./types";
+import type { BizDataset, EvidenceLine, Metrics, PriorityItem, WhyPack } from "./types";
 
 /* ── AI Investigation ───────────────────────────────────────────────────
  * Answers "Why?" for any insight: ranked possible causes with deltas,
@@ -23,7 +23,11 @@ export async function investigate(insightId: string): Promise<WhyPack | null> {
           "Contact cadence lapsed for a valuable slice of repeat buyers. Their spend didn't stop because they left — they were never followed up.",
         causes: [
           { text: "No outreach in 90+ days", delta: `${m.inactive90.length} customers`, direction: "info" },
-          { text: "Mostly vip / returning / loyal segments", delta: "high LTV", direction: "info" },
+          {
+            text: `Concentrated in ${[...new Set(m.inactive90.map((c) => c.segment))].slice(0, 3).join(" / ") || "repeat-buyer"} segments`,
+            delta: "high LTV",
+            direction: "info",
+          },
           { text: "Sales team capacity focused on new leads", delta: "process gap", direction: "flat" },
         ],
         confidence: "High",
@@ -43,7 +47,7 @@ export async function investigate(insightId: string): Promise<WhyPack | null> {
         priorities: [
           {
             rank: 1,
-            title: "Launch win-back campaign to all 14 cold customers",
+            title: `Launch win-back campaign to all ${m.inactive90.length} cold customers`,
             impactLevel: "High",
             impactLabel: moneyRange(
               Math.round(m.inactive90.reduce((s, c) => s + c.estRecoveryValue, 0) * 0.8),
@@ -101,15 +105,29 @@ export async function investigate(insightId: string): Promise<WhyPack | null> {
       };
     }
 
-    case "trend_marketing_spend":
+    case "trend_marketing_spend": {
+      const channel = topSpendChannel(ds);
+      const owner = marketingOwner(ds);
+      const trafficChange = m.trafficChangePct ?? 0;
+      const revenueChange = m.revenueChangePct ?? 0;
       return {
         insightId,
         summary:
-          "Budget was reduced across paid channels in the same window revenue started sliding. Traffic correlates with spend, so the cut amplifies the decline.",
+          trafficChange < 0
+            ? "Budget was reduced across paid channels and site traffic fell with it. Restoring even part of the spend on the best-ROAS channel should stabilise top-of-funnel inflow."
+            : "Budget was reduced across paid channels. Traffic is holding for now, so the cut has not yet cost you visitors — but the buffer is thin.",
         causes: [
           { text: "Paid budget reduced", delta: `${m.adSpendChangePct?.toFixed(1)}%`, direction: "down" },
-          { text: "Site traffic followed spend down", delta: `${m.trafficChangePct?.toFixed(1)}%`, direction: "down" },
-          { text: "Organic channels did not compensate", delta: "flat", direction: "flat" },
+          {
+            text: trafficChange < 0 ? "Site traffic followed spend down" : "Traffic held despite the cut",
+            delta: `${trafficChange.toFixed(1)}%`,
+            direction: trafficChange < 0 ? "down" : "up",
+          },
+          {
+            text: revenueChange < 0 ? "Revenue softened in the same window" : "Revenue still growing, so demand is intact",
+            delta: `${revenueChange.toFixed(1)}%`,
+            direction: revenueChange < 0 ? "down" : "up",
+          },
         ],
         confidence: "High",
         evidence: [
@@ -119,7 +137,7 @@ export async function investigate(insightId: string): Promise<WhyPack | null> {
         priorities: [
           {
             rank: 1,
-            title: "Restore ~15% of budget on best-ROAS channel (Facebook Ads)",
+            title: `Restore ~15% of budget on best-ROAS channel (${channel})`,
             impactLevel: "High",
             impactLabel: "stabilises inflow",
             action: { label: "Restore Budget Plan", kind: "restore_budget", payload: {}, primary: true },
@@ -130,11 +148,12 @@ export async function investigate(insightId: string): Promise<WhyPack | null> {
             title: "ROAS audit per channel before reallocating",
             impactLevel: "Medium",
             impactLabel: "better allocation",
-            action: { label: "Assign Employee", kind: "assign_employee", payload: { task: "channel ROAS audit", assignee: "Arif Karim" } },
+            action: { label: "Assign Employee", kind: "assign_employee", payload: { task: "channel ROAS audit", assignee: owner } },
             insightId,
           },
         ],
       };
+    }
 
     case "trend_traffic":
       return {
@@ -203,6 +222,43 @@ export async function investigate(insightId: string): Promise<WhyPack | null> {
         ],
       };
 
+    case "opp_profit_leader": {
+      const top = m.topProfitProducts[0];
+      if (!top) return null;
+      return {
+        insightId,
+        summary: `${top.product.name} is the strongest profit engine in the catalogue — high margin on genuine sales volume, not just a high sticker price.`,
+        causes: [
+          { text: "Healthy unit margin", delta: `${top.marginPct}%`, direction: "info" },
+          { text: "Consistent order volume", delta: `${top.units} units`, direction: "up" },
+          { text: "Contributes disproportionate gross profit", delta: money(top.grossProfit), direction: "up" },
+        ],
+        confidence: "High",
+        evidence: [
+          { source: "Order history", detail: `${top.product.name}: ${money(top.revenue)} revenue at ${top.marginPct}% margin → ${money(top.grossProfit)} gross profit` },
+          { source: "Catalogue", detail: `Price ${money(top.product.price)} · unit cost ${money(top.product.unitCost)} · category ${top.product.category}` },
+        ],
+        priorities: [
+          {
+            rank: 1,
+            title: `Protect and promote ${top.product.name}`,
+            impactLevel: "High",
+            impactLabel: `${money(top.grossProfit)} gross profit engine`,
+            action: { label: "View Product Analytics", kind: "view_affected_sales", payload: { productId: top.product.id }, primary: true },
+            insightId,
+          },
+          {
+            rank: 2,
+            title: "Feature it as the hero SKU in the next campaign",
+            impactLevel: "Medium",
+            impactLabel: "lifts blended margin",
+            action: { label: "Create Campaign", kind: "create_campaign", payload: { audience: "top-margin-products" } },
+            insightId,
+          },
+        ],
+      };
+    }
+
     default:
       return null;
   }
@@ -212,17 +268,49 @@ function avgOf(arr: number[]): number {
   return arr.length ? arr.reduce((s, x) => s + x, 0) / arr.length : 0;
 }
 
+/** Channel with the largest marketing spend (falls back sensibly). */
+function topSpendChannel(ds: BizDataset): string {
+  const spend = new Map<string, number>();
+  for (const x of ds.marketingSpend) spend.set(x.channel, (spend.get(x.channel) ?? 0) + x.spend);
+  return [...spend.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "your best channel";
+}
+
+/** Real employee to own a marketing task, derived from the dataset. */
+function marketingOwner(ds: BizDataset): string {
+  return (
+    ds.employees.find((e) => /market/i.test(e.role))?.name ??
+    ds.employees.find((e) => /sales/i.test(e.role))?.name ??
+    ds.employees[0]?.name ??
+    "Marketing lead"
+  );
+}
+
 /** The flagship multi-cause investigation for the sales-decline alert. */
 function salesDeclineWhy(m: Metrics): WhyPack {
   const stock = m.stockouts[0];
   const recovery = m.inactive90.reduce((s, c) => s + c.estRecoveryValue, 0);
+  const shareDelta = m.returningShareDropPct ?? 0;
+  const trafficChange = m.trafficChangePct ?? 0;
+  const adChange = m.adSpendChangePct ?? 0;
   const causes = [
-    { text: "Website traffic declined", delta: `${m.trafficChangePct?.toFixed(0)}%`, direction: "down" as const },
-    { text: "Returning-customer revenue share dropped", delta: `${Math.abs(m.returningShareDropPct ?? 0).toFixed(0)}%`, direction: "down" as const },
+    {
+      text: trafficChange < 0 ? "Website traffic declined" : "Website traffic held up",
+      delta: `${trafficChange.toFixed(0)}%`,
+      direction: trafficChange < 0 ? ("down" as const) : ("up" as const),
+    },
+    {
+      text: `Returning-customer revenue share ${shareDelta <= 0 ? "dropped" : "edged up"}`,
+      delta: `${Math.abs(shareDelta).toFixed(1)}%`,
+      direction: shareDelta <= 0 ? ("down" as const) : ("up" as const),
+    },
     ...(stock
       ? [{ text: `${stock.product.name} was unavailable`, delta: `${stock.product.stockoutDaysLastMonth} days`, direction: "down" as const }]
       : []),
-    { text: "Advertising spending cut", delta: `${m.adSpendChangePct?.toFixed(0)}%`, direction: "down" as const },
+    {
+      text: adChange < 0 ? "Advertising spending cut" : "Advertising spending raised",
+      delta: `${adChange.toFixed(0)}%`,
+      direction: adChange < 0 ? ("down" as const) : ("up" as const),
+    },
   ];
 
   const priorities: PriorityItem[] = [];
@@ -262,18 +350,18 @@ function salesDeclineWhy(m: Metrics): WhyPack {
     causes,
     confidence: "High",
     evidence: [
-      { source: "Analytics · site traffic", detail: `${m.trafficChangePct?.toFixed(1)}% vs prior quarter` },
-      { source: "Orders · returning share", detail: `Repeat-buyer share of revenue slid ${Math.abs(m.returningShareDropPct ?? 0).toFixed(1)} pts across the window` },
+      { source: "Analytics · site traffic", detail: `${trafficChange.toFixed(1)}% vs prior quarter` },
+      { source: "Orders · returning share", detail: `Repeat-buyer share of revenue ${shareDelta <= 0 ? "slid" : "rose"} ${Math.abs(shareDelta).toFixed(1)}% across the window` },
       ...(stock
         ? [{ source: "Inventory log", detail: `${stock.product.name}: ${stock.product.stockoutDaysLastMonth}-day stockout, est. loss ${money(stock.estLostRevenue)}` }]
         : []),
-      { source: "Ad platforms", detail: `Total spend ${m.adSpendChangePct?.toFixed(1)}% lower than previous 3-month average` },
+      { source: "Ad platforms", detail: `Total spend ${adChange.toFixed(1)}% ${adChange < 0 ? "lower" : "higher"} than previous 3-month average` },
       { source: "CRM", detail: `${m.inactive90.length} proven buyers untouched for 90+ days (${money(recovery)} recovery pool)` },
     ],
     priorities,
     graphPath: stock
       ? [
-          { from: "Sales ↓18%", via: "product", to: stock.product.name },
+          { from: `Sales ${(m.revenueChangePct ?? 0).toFixed(0)}%`, via: "product", to: stock.product.name },
           { from: stock.product.name, via: "affected_by", to: "Low Inventory" },
           { from: stock.product.name, via: "bought_by", to: "High-demand segment" },
         ]

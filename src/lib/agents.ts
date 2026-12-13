@@ -35,7 +35,7 @@ import type {
 const live = () => isLive();
 
 const BASE_SYSTEM =
-  "You are an agent inside SolveX, a problem-processing system (not a chatbot). " +
+  "You are an agent inside PASTYN, a problem-processing system (not a chatbot). " +
   "Reason rigorously, be specific, and ALWAYS answer with a single valid JSON object only — no prose outside JSON.";
 
 /* ── Classifier ─────────────────────────────────────────────────────── */
@@ -57,7 +57,7 @@ export async function planAgent(problem: ProblemObject): Promise<WorkflowPlan> {
   if (!live()) return simPlan(cls);
   const raw = await askJson<any>(
     BASE_SYSTEM +
-      ' You are the Problem Planner. Decide HOW SolveX will process this problem. Output: {"approach":string,"needsExternalData":boolean,"steps":[{"name":string,"agent":"auditor"|"analyst"|"researcher"|"simulator"|"generator"|"verifier","description":string}]}.',
+      ' You are the Problem Planner. Decide HOW PASTYN will process this problem. Output: {"approach":string,"needsExternalData":boolean,"steps":[{"name":string,"agent":"auditor"|"analyst"|"researcher"|"simulator"|"generator"|"verifier","description":string}]}.',
     `Classification: ${JSON.stringify(cls)}\n\nProblem:\n"""${problem.rawProblem}"""`
   );
   return {

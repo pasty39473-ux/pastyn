@@ -12,7 +12,7 @@ export default function ClassificationCard({ problem }: { problem: ProblemObject
     <section className="panel p-4">
       <div className="flex items-center justify-between mb-3">
         <span className="text-[11px] uppercase tracking-[0.14em] text-[var(--muted)]">
-          What SolveX understood
+          What PASTYN understood
         </span>
         <div className="flex gap-1.5">
           <span className="chip" style={{ color: "var(--accent)", borderColor: "rgba(34,211,238,.4)" }}>

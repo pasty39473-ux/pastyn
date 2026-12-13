@@ -2,7 +2,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import { computeMetrics, money } from "./metrics";
 import { getDataset } from "./seed";
-import type { ActionArtifact, ActionKind, Metrics, PulseActionDef } from "./types";
+import type { ActionArtifact, ActionKind, BizDataset, Metrics, PulseActionDef } from "./types";
 
 /* ── Action Executor ────────────────────────────────────────────────────
  * Every Pulse/Assistant button routes here and produces a real, persisted
@@ -11,6 +11,25 @@ import type { ActionArtifact, ActionKind, Metrics, PulseActionDef } from "./type
  * ──────────────────────────────────────────────────────────────────────── */
 
 const DIR = path.join(process.cwd(), ".data", "business");
+
+/** Marketing channels ranked by spend, straight from the loaded dataset. */
+function channelsBySpend(ds: BizDataset): string[] {
+  const spend = new Map<string, number>();
+  for (const x of ds.marketingSpend) spend.set(x.channel, (spend.get(x.channel) ?? 0) + x.spend);
+  return [...spend.entries()].sort((a, b) => b[1] - a[1]).map(([channel]) => channel);
+}
+
+/** Pick a real owner from the org, preferring the role implied by the task. */
+function pickOwner(ds: BizDataset, requested?: unknown, task = ""): string {
+  if (typeof requested === "string" && requested.trim()) return requested.trim();
+  const hint = /market|roas|ad|channel|campaign/i.test(task)
+    ? /market/i
+    : /sales|outreach|win-back|customer/i.test(task)
+      ? /sales|market/i
+      : null;
+  const byHint = hint ? ds.employees.find((e) => hint.test(e.role)) : undefined;
+  return byHint?.name ?? ds.employees[0]?.name ?? "Account owner";
+}
 
 async function loadArtifacts(): Promise<ActionArtifact[]> {
   try {
@@ -44,17 +63,23 @@ export async function executeAction(
   switch (kind) {
     case "create_campaign": {
       const audience = String(payload.audience ?? "audience");
-      if (audience === "inactive90") {
+      const chans = channelsBySpend(ds);
+      const mix = chans.slice(0, 2).join(" + ") || "email + retargeting";
+      if (audience.startsWith("inactive90")) {
         title = `Win-back campaign · ${metrics.inactive90.length} cold customers`;
         detail = `Audience: ${metrics.inactive90.length} previous customers untouched 90+ days. Offer template prepared; expected pool ${money(
           metrics.inactive90.reduce((s, c) => s + c.estRecoveryValue, 0)
-        )}. Channel mix: Email + Facebook retargeting.`;
+        )}. Channel mix: ${mix}.`;
       } else if (audience === "bundle-clearance") {
         title = `Bundle campaign · ${metrics.poorProducts.map((p) => p.product.name).slice(0, 2).join(" × ")}`;
         detail = "Slow movers bundled with hero products at a small discount to clear stock without deep markdowns.";
+      } else if (audience === "top-margin-products") {
+        const hero = metrics.topProfitProducts[0];
+        title = `Margin campaign · ${hero?.product.name ?? "top-margin products"}`;
+        detail = `Feature ${hero ? `${hero.product.name} (${hero.marginPct}% margin)` : "high-margin products"} in the next push across ${mix}.`;
       } else {
         title = `Campaign · ${audience}`;
-        detail = "Draft created with default sequence: Day 0 intro → Day 3 follow-up → Day 7 offer.";
+        detail = `Draft created with default sequence: Day 0 intro → Day 3 follow-up → Day 7 offer. Channel mix: ${mix}.`;
       }
       break;
     }
@@ -75,7 +100,7 @@ export async function executeAction(
       break;
     }
     case "assign_employee":
-      assignee = String(payload.assignee ?? "Rafiq Ahmed");
+      assignee = pickOwner(ds, payload.assignee, String(payload.task ?? "outreach"));
       title = `Assigned to ${assignee}`;
       detail = `Task "${payload.task ?? "outreach"}" assigned with a 48-hour completion window.`;
       break;
@@ -86,29 +111,36 @@ export async function executeAction(
     case "fix_inventory": {
       const product = ds.products.find((p) => p.id === payload.productId);
       const qty = Number(payload.qty ?? 60);
+      const stock = metrics.stockouts.find((s) => s.product.id === payload.productId) ?? metrics.stockouts[0];
       title = `Purchase order raised · ${product?.name ?? "product"} (+${qty} units)`;
       detail = `PO sent to supplier with expedited shipping. New projected stock: ${
         (product?.inventoryQty ?? 0) + qty
       } units — clears the reorder-point breach. Est. recoverable demand ${money(
-        metrics.stockouts[0]?.estLostRevenue ?? 0
+        stock?.estLostRevenue ?? 0
       )}.`;
       break;
     }
     case "view_affected_sales": {
       const product = ds.products.find((p) => p.id === payload.productId);
+      const stock = metrics.stockouts.find((s) => s.product.id === payload.productId) ?? metrics.stockouts[0];
       title = product ? `Sales affected by ${product.name}` : "Affected sales report";
       detail = product
         ? `Revenue contribution last period: ${money(
             metrics.topProducts.find((t) => t.product.id === product.id)?.revenue ?? 0
-          )}. Stockout gap alone ≈ ${money(metrics.stockouts[0]?.estLostRevenue ?? 0)}.`
-        : `Total revenue slid ${(metrics.revenueChangePct ?? 0).toFixed(1)}% over the last 3 months across all channels.`;
+          )}. Stockout gap alone ≈ ${money(stock?.estLostRevenue ?? 0)}.`
+        : `Total revenue moved ${(metrics.revenueChangePct ?? 0).toFixed(1)}% over the last 3 months across all channels.`;
       break;
     }
-    case "restore_budget":
+    case "restore_budget": {
+      const chans = channelsBySpend(ds);
+      const primary = chans[0] ?? "your best channel";
+      const secondary = chans[1];
       title = "Budget restoration plan drafted";
-      detail =
-        "Proposed +15% on Facebook Ads (best ROAS), +8% Google Ads, hold Instagram. Projected traffic recovery within 3–4 weeks of spend resuming.";
+      detail = `Proposed +15% on ${primary} (highest tracked spend)${
+        secondary ? `, +8% on ${secondary}` : ""
+      }, hold the rest. Projected traffic recovery within 3–4 weeks of spend resuming.`;
       break;
+    }
     case "view_graph":
       title = "Graph view opened";
       detail = "Inspecting connected entities around this insight in the Context Graph tab.";

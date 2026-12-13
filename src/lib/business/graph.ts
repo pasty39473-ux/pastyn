@@ -1,4 +1,4 @@
-import { getDataset } from "./seed";
+import { getDataset, isSqlMode } from "./seed";
 import { computeMetrics, money } from "./metrics";
 import type { BizDataset } from "./types";
 
@@ -7,7 +7,7 @@ import type { BizDataset } from "./types";
  *   customer ─bought→ product          customer ─contacted_by→ employee
  *   customer ─belongs_to→ segment      order ─via→ channel
  *   product ─generates→ revenue        product ─affected_by→ inventory
- * The graph lets SolveX connect dots across hops (sales drop → product →
+ * The graph lets PASTYN connect dots across hops (sales drop → product →
  * low inventory + high demand) that plain per-table queries would miss.
  * ──────────────────────────────────────────────────────────────────────── */
 
@@ -32,6 +32,9 @@ export interface GraphBundle {
   edges: GraphEdge[];
 }
 
+/** Stable id for a channel label (handles names like "COD+Credit"). */
+const channelId = (channel: string) => `ch_${channel.replace(/[^a-zA-Z0-9]+/g, "_")}`;
+
 export function buildGraph(ds: BizDataset): GraphBundle {
   const nodes: GraphNode[] = [];
   const edges: GraphEdge[] = [];
@@ -50,9 +53,19 @@ export function buildGraph(ds: BizDataset): GraphBundle {
     });
   for (const c of ds.customers) nodes.push({ id: c.id, type: "customer", label: c.name });
   for (const e of ds.employees) nodes.push({ id: e.id, type: "employee", label: e.name, meta: { role: e.role } });
-  for (const ch of ["Facebook Ads", "Google Ads", "Instagram", "Email", "Walk-in"])
-    nodes.push({ id: `ch_${ch.replace(/\s/g, "_")}`, type: "channel", label: ch });
-  for (const s of ["vip", "loyal", "returning", "new"])
+
+  /* Channels and segments are derived from the dataset — never a demo list —
+   * otherwise edges point at nodes that don't exist. */
+  const channels = [
+    ...new Set([
+      ...ds.customers.map((c) => c.preferredChannel),
+      ...ds.marketingSpend.map((x) => x.channel),
+    ]),
+  ].filter(Boolean);
+  for (const ch of channels) nodes.push({ id: channelId(ch), type: "channel", label: ch });
+
+  const segments = [...new Set(ds.customers.map((c) => c.segment))];
+  for (const s of segments)
     nodes.push({ id: `seg_${s}`, type: "segment", label: s[0].toUpperCase() + s.slice(1) });
 
   for (const c of ds.customers) {
@@ -60,7 +73,7 @@ export function buildGraph(ds: BizDataset): GraphBundle {
     edges.push({ from: c.id, to: c.assignedEmployeeId, rel: "contacted_by" });
     edges.push({
       from: c.id,
-      to: `ch_${c.preferredChannel.replace(/\s/g, "_")}`,
+      to: channelId(c.preferredChannel),
       rel: "reached_via",
     });
   }
@@ -169,7 +182,31 @@ export function inspectEntity(id: string): EntityDetail | null {
     return { node, neighbors, summary: `${custs.length} customers in "${seg}" segment` };
   }
 
-  return { node, neighbors, summary: `${node.label} channel` };
+  if (node.type === "channel") {
+    const label = node.label;
+    const custs = ds.customers.filter((c) => c.preferredChannel === label);
+    const orderCount = ds.orders.filter((o) => o.channel === label).length;
+    const spend = ds.marketingSpend
+      .filter((x) => x.channel === label)
+      .reduce((s, x) => s + x.spend, 0);
+    for (const c of custs.slice(0, 30))
+      neighbors.push({
+        node: { id: c.id, type: "customer", label: c.name },
+        rel: "reached_via",
+        detail: `${c.segment} · LTV ${money(
+          ds.orders.filter((o) => o.customerId === c.id).reduce((s, o) => s + o.revenue, 0)
+        )}`,
+      });
+    return {
+      node,
+      neighbors,
+      summary: `${label} channel · ${custs.length} customers prefer it · ${orderCount} orders recorded${
+        spend ? ` · ${money(spend)} tracked spend` : ""
+      }`,
+    };
+  }
+
+  return { node, neighbors, summary: `${node.label}` };
 }
 
 /** Synchronous accessor after first load (routes await getDataset first). */
@@ -193,21 +230,27 @@ export function discoveries(): { path: string; finding: string }[] {
 
   // Stockout discovery
   const stockout = m.stockouts[0];
-  if (stockout)
+  if (stockout) {
+    const rank = m.topProducts.findIndex((t) => t.product.id === stockout.product.id) + 1;
     out.push({
       path: `Sales dropped → ${stockout.product.name} → Low Inventory + High Demand`,
-      finding: `The #2 revenue product sold out for ${stockout.product.stockoutDaysLastMonth} days last month while demand stayed high. Estimated lost revenue ${money(
+      finding: `${stockout.product.name}${rank > 0 ? ` (revenue rank #${rank})` : ""} sold out for ${
+        stockout.product.stockoutDaysLastMonth
+      } days last month while demand stayed high. Estimated lost revenue ${money(
         stockout.estLostRevenue
       )}. Restocking converts existing demand back into sales fastest.`,
     });
+  }
 
   // Inactive customers discovery
   if (m.inactive90.length > 0) {
+    const inactiveWord = isSqlMode() ? "had no order in 90+ days" : "have had no contact in 90+ days";
+    const segmentNames = [...new Set(ds.customers.map((c) => c.segment))].join(" / ");
     out.push({
       path: "Returning customers ↓ → cold contacts → inactive90 segment",
       finding: `${m.inactive90.length} previous customers worth ${money(
         m.inactive90.reduce((s, c) => s + c.estRecoveryValue, 0)
-      )} in potential recovery have had no contact in 90+ days — they belong to your vip/returning/loyal segments.`,
+      )} in potential recovery ${inactiveWord} — they sit across your ${segmentNames} segments.`,
     });
   }
 
@@ -220,7 +263,7 @@ export function discoveries(): { path: string; finding: string }[] {
   }
 
   // Depot/territory discovery (SQL mode specific)
-  if (ds.profile.name !== "Dhaka Trends") {
+  if (isSqlMode()) {
     out.push({
       path: "Multi-depot distribution → territory performance",
       finding: `${ds.profile.name} operates across multiple depots. ${ds.customers.length} active customers generate ${money(m.ytdRevenue)} over ${m.monthlyRevenue.length} months. Top product: ${m.topProducts[0]?.product.name ?? "N/A"}.`,
@@ -229,9 +272,12 @@ export function discoveries(): { path: string; finding: string }[] {
 
   // Traffic/marketing discovery
   if (m.trafficChangePct != null && Math.abs(m.trafficChangePct) > 2) {
+    const down = m.trafficChangePct < 0;
     out.push({
-      path: "Ad spend ↓ → traffic ↓ → new-customer inflow ↓",
-      finding: `Marketing budget cuts coincide with ${Math.abs(m.trafficChangePct ?? 0).toFixed(0)}% lower site traffic; fewer new buyers are entering the top of the funnel exactly when repeat revenue is slipping.`,
+      path: down ? "Ad spend ↓ → traffic ↓ → new-customer inflow ↓" : "Ad spend → traffic ↑ → new-customer inflow ↑",
+      finding: down
+        ? `Marketing budget cuts coincide with ${Math.abs(m.trafficChangePct).toFixed(0)}% lower site traffic; fewer new buyers are entering the top of the funnel.`
+        : `Site traffic is up ${m.trafficChangePct.toFixed(0)}% over the period — more new buyers are entering the top of the funnel.`,
     });
   }
 

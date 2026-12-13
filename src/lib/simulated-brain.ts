@@ -168,7 +168,7 @@ export function simAudit(
     missing: bank.filter((q) => validIds.has(q.hypId)),
     sufficient: false,
     rationale:
-      "Core diagnostic questions remain unanswered. Each missing item maps to a specific hypothesis it can eliminate — answering them lets SolveX discard weak explanations with evidence instead of guessing.",
+      "Core diagnostic questions remain unanswered. Each missing item maps to a specific hypothesis it can eliminate — answering them lets PASTYN discard weak explanations with evidence instead of guessing.",
   };
 }
 

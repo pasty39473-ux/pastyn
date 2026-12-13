@@ -21,10 +21,10 @@ export default function ProblemInput({
     <div className="fade-in w-full max-w-2xl mx-auto flex flex-col gap-6 py-10">
       <div className="text-center">
         <h1 className="text-3xl font-bold tracking-tight">
-          Tell SolveX about a <span className="text-cyan-400">problem</span>.
+          Tell PASTYN about a <span className="text-cyan-400">problem</span>.
         </h1>
         <p className="text-[var(--muted)] mt-2 max-w-xl mx-auto">
-          SolveX looks at your data and your description, works out the likely causes,
+          PASTYN looks at your data and your description, works out the likely causes,
           and hands you a practical action plan — with every step shown as it happens.
         </p>
       </div>
@@ -64,7 +64,7 @@ export default function ProblemInput({
       </button>
 
       <p className="text-center text-xs text-[var(--muted)]">
-        In a minute SolveX will show: what it understood → the likely causes → the evidence →
+        In a minute PASTYN will show: what it understood → the likely causes → the evidence →
         a plan you can act on.
       </p>
     </div>

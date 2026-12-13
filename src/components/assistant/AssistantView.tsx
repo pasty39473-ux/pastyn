@@ -77,7 +77,7 @@ export default function AssistantView({
   return (
     <div className="max-w-[860px] mx-auto w-full py-5">
       <h1 className="text-xl font-bold mb-1">
-        Ask <span className="text-cyan-400">SolveX</span>
+        Ask <span className="text-cyan-400">PASTYN</span>
       </h1>
       <p className="text-[12px] text-[var(--muted)] mb-5">
         Your AI business manager — answers come from your own records, never generic advice.

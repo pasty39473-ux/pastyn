@@ -35,6 +35,7 @@ export function useSolveSession() {
   const esRef = useRef<EventSource | null>(null);
   const startedAtRef = useRef<number>(0);
   const traceElRef = useRef<HTMLDivElement | null>(null);
+  const erroredRef = useRef(false);
 
   const addTrace = useCallback(
     (message: string, level: TraceLine["level"] = "info", agent?: AgentId) => {
@@ -60,6 +61,7 @@ export function useSolveSession() {
     (sessionId: string) => {
       esRef.current?.close();
       startedAtRef.current = Date.now();
+      erroredRef.current = false;
       setPhase("running");
       setError(null);
       setElapsed(0);
@@ -105,13 +107,15 @@ export function useSolveSession() {
             );
             break;
           case "error":
+            erroredRef.current = true;
             setError(evt.message);
+            setPhase("error");
             break;
           case "done":
             es.close();
             setAgentStatus((a) => ({ ...a, verifier: "done" }));
             setStageStatus((s) => ({ ...s, final_result: "done" }));
-            setPhase(error ? "error" : "done");
+            setPhase(erroredRef.current ? "error" : "done");
             break;
         }
       };

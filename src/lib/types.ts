@@ -1,4 +1,4 @@
-/* ── SolveX core domain types ───────────────────────────────────────────
+/* ── PASTYN core domain types ───────────────────────────────────────────
  * The Problem Object is the single evolving artifact. The Orchestrator
  * mutates it through fixed stages; every mutation is persisted and
  * streamed to the UI so the entire run is traceable.

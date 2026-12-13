@@ -49,7 +49,7 @@ function WhyPanel({ insight, onAction }: { insight: Insight; onAction: (m: strin
   if (loading)
     return (
       <div className="mono text-[12px] text-[var(--muted)] mt-3 animate-pulse">
-        SolveX is investigating — tracing possible causes…
+        PASTYN is investigating — tracing possible causes…
       </div>
     );
   if (!pack) return null;
@@ -138,9 +138,11 @@ function WhyPanel({ insight, onAction }: { insight: Insight; onAction: (m: strin
 
 function InsightCard({
   insight,
+  log,
   onLog,
 }: {
   insight: Insight;
+  log?: string;
   onLog: (m: string) => void;
 }) {
   const [openWhy, setOpenWhy] = useState(false);
@@ -185,11 +187,8 @@ function InsightCard({
             <ActionButton
               key={a.label + a.kind}
               action={{ ...a, primary: idx === 0 }}
-              insightId={`${insight.id}:${a.kind}`}
-              onDone={(m) => {
-                logLines[insight.id] = m;
-                onLog(m);
-              }}
+              insightId={insight.id}
+              onDone={onLog}
             />
           ))}
         <button
@@ -207,22 +206,20 @@ function InsightCard({
 
       {openWhy && <WhyPanel insight={insight} onAction={onLog} />}
 
-      {logLines[insight.id] && (
+      {log && (
         <div className="mono text-[12px] mt-3 pt-2 border-t border-dashed border-[var(--line)]" style={{ color: "var(--good)" }}>
-          {logLines[insight.id]}
+          {log}
         </div>
       )}
     </article>
   );
 }
 
-// Module-level log store so confirmations persist while switching cards.
-const logLines: Record<string, string> = {};
-
 export default function PulseView() {
   const [insights, setInsights] = useState<Insight[]>([]);
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [actions, setActions] = useState<ActionArtifact[]>([]);
+  const [logLines, setLogLines] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const [priorityOpen, setPriorityOpen] = useState(false);
@@ -253,13 +250,17 @@ export default function PulseView() {
     []
   );
 
+  const trendTone = (v: number | null | undefined) => ((v ?? 0) >= 0 ? "good" : "bad");
+  const signedPct = (v: number | null | undefined) => `${(v ?? 0) >= 0 ? "+" : ""}${(v ?? 0).toFixed(1)}%`;
+  const months = metrics?.monthlyRevenue.length ?? 0;
+
   const kpis = metrics
     ? [
-        { label: "Revenue (8 mo)", value: `৳${Math.round(metrics.ytdRevenue / 1000)}k`, tone: "neutral" },
-        { label: "Revenue trend", value: `${(metrics.revenueChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
+        { label: `Revenue (${months} mo)`, value: `৳${Math.round(metrics.ytdRevenue / 1000)}k`, tone: "neutral" },
+        { label: "Revenue trend", value: signedPct(metrics.revenueChangePct), tone: trendTone(metrics.revenueChangePct) },
         { label: "Gone 90+ days", value: String(metrics.inactive90.length), tone: "warn" },
-        { label: "Traffic trend", value: `${(metrics.trafficChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
-        { label: "Ad spend trend", value: `${(metrics.adSpendChangePct ?? 0).toFixed(1)}%`, tone: "bad" },
+        { label: "Traffic trend", value: signedPct(metrics.trafficChangePct), tone: trendTone(metrics.trafficChangePct) },
+        { label: "Ad spend trend", value: signedPct(metrics.adSpendChangePct), tone: trendTone(metrics.adSpendChangePct) },
       ]
     : [];
 
@@ -274,7 +275,7 @@ export default function PulseView() {
             Your business at a <span className="text-cyan-400">glance</span>
           </h1>
           <p className="text-[12px] text-[var(--muted)] mt-0.5">
-            SolveX watches your records, spots what changed, and tells you what to do about it.
+            PASTYN watches your records, spots what changed, and tells you what to do about it.
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
@@ -285,7 +286,13 @@ export default function PulseView() {
                 className="mono text-[14px] font-semibold"
                 style={{
                   color:
-                    k.tone === "bad" ? "var(--bad)" : k.tone === "warn" ? "var(--warn)" : "var(--text)",
+                    k.tone === "bad"
+                      ? "var(--bad)"
+                      : k.tone === "warn"
+                        ? "var(--warn)"
+                        : k.tone === "good"
+                          ? "var(--good)"
+                          : "var(--text)",
                 }}
               >
                 {k.value}
@@ -340,7 +347,15 @@ export default function PulseView() {
 
           <div className="grid md:grid-cols-2 gap-4 items-start">
             {insights.map((i) => (
-              <InsightCard key={i.id} insight={i} onLog={(m) => { logLines[i.id] = m; handleLog(m); }} />
+              <InsightCard
+                key={i.id}
+                insight={i}
+                log={logLines[i.id]}
+                onLog={(m) => {
+                  setLogLines((prev) => ({ ...prev, [i.id]: m }));
+                  handleLog(m);
+                }}
+              />
             ))}
           </div>
 

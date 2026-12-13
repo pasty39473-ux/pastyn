@@ -6,14 +6,14 @@ import type { Phase } from "@/hooks/useSolveSession";
 export default function Header({ mode, phase }: { mode: "live" | "simulated"; phase: Phase }) {
   const tools = listToolsMeta().length;
   return (
-    <header className="border-b border-[var(--line)] px-6 py-3 flex items-center justify-between sticky top-0 z-20 backdrop-blur bg-[rgba(7,10,16,0.8)]">
+    <header className="app-header border-b px-6 py-3 flex items-center justify-between sticky top-0 z-20 backdrop-blur">
       <div className="flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-400 to-emerald-400 grid place-items-center font-black text-black text-lg">
-          S
+        <div className="brand-mark w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-300 via-sky-400 to-emerald-400 grid place-items-center font-black text-black text-lg">
+          P
         </div>
-        <div>
+        <div className="brand-copy">
           <div className="font-bold tracking-wide leading-none">
-            Solve<span className="text-cyan-400">X</span>
+            PAST<span className="text-cyan-400">YN</span>
           </div>
           <div className="text-[11px] text-[var(--muted)] mt-0.5">
             reads your business data · finds problems · suggests fixes

@@ -15,7 +15,12 @@ import { sqlDatasetAvailable } from "./sql-config";
  * detectors, graph, assistant) works with either source.
  * ──────────────────────────────────────────────────────────────────────── */
 
-export const isSqlMode = () => !!process.env.SQL_SERVER;
+/* Which source the currently loaded dataset came from. The committed
+ * data/sql-dataset.json is loaded even without SQL_SERVER, so wording logic
+ * downstream must key off the ACTUAL source, not the env var alone. */
+let activeSource: "sql" | "demo" | null = null;
+
+export const isSqlMode = () => activeSource === "sql" || !!process.env.SQL_SERVER;
 
 const FILE = path.join(process.cwd(), ".data", "business", "dataset.json");
 export const SEED = 1337;
@@ -209,12 +214,20 @@ function buildDataset(): BizDataset {
 let cached: BizDataset | null = null;
 
 export async function getDataset(forceReload = false): Promise<BizDataset> {
+  const wantSql = !!process.env.SQL_SERVER;
+
+  /* Reuse the loaded dataset unless a reload is requested. */
+  if (cached && !forceReload && (activeSource === "sql" || !wantSql)) return cached;
+
   /* Real Corbel data: enabled by SQL_SERVER env var, or auto-used when a
-   * committed data/sql-dataset.json snapshot ships in the repo. */
-  if (isSqlMode() || (cached === null && await sqlDatasetAvailable())) {
+   * committed data/sql-dataset.json snapshot ships in the repo. On an
+   * explicit reload, re-check the snapshot rather than silently dropping
+   * back to the synthetic demo business. */
+  if (wantSql || ((cached === null || forceReload) && (await sqlDatasetAvailable()))) {
     try {
       const ds = await buildSqlDataset();
       cached = ds;
+      activeSource = "sql";
       return ds;
     } catch (err) {
       console.error("[seed] Corbel data unavailable, falling back to demo:", err);
@@ -226,12 +239,14 @@ export async function getDataset(forceReload = false): Promise<BizDataset> {
   try {
     const raw = await fs.readFile(FILE, "utf8");
     cached = JSON.parse(raw) as BizDataset;
+    activeSource = "demo";
     return cached;
   } catch {
     const fresh = buildDataset();
     await fs.mkdir(path.dirname(FILE), { recursive: true });
     await fs.writeFile(FILE, JSON.stringify(fresh), "utf8");
     cached = fresh;
+    activeSource = "demo";
     return fresh;
   }
 }

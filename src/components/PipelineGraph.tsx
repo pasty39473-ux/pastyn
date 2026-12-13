@@ -58,11 +58,11 @@ export default function PipelineGraph({
   return (
     <aside className="panel p-4 h-fit lg:sticky lg:top-20">
       <div className="text-[11px] uppercase tracking-[0.14em] text-[var(--muted)] mb-3">
-        SolveX working, step by step
+        PASTYN working, step by step
       </div>
 
       <Node
-        label="SolveX brain"
+        label="PASTYN brain"
         sub="memory · tools · routing"
         status={s("orchestrator")}
       />

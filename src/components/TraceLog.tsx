@@ -39,7 +39,7 @@ export default function TraceLog({
 
       <div ref={traceElRef} className="mono text-[12.5px] leading-relaxed p-4 overflow-y-auto flex-1 max-h-[520px]">
         {trace.length === 0 ? (
-          <div className="text-[#3d4d63]">waiting for SolveX…</div>
+          <div className="text-[#3d4d63]">waiting for PASTYN…</div>
         ) : (
           trace.map((line) => (
             <div key={line.id} className="trace-line">

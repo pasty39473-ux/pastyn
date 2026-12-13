@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  * POST /api/assistant — AI Business Manager.
  * body: {}                       → goal list
  * body: { subGoal: "inactive_customers" } → personalised result
- * body: { freeText: "..." }      → routes into the SolveX problem pipeline hint
+ * body: { freeText: "..." }      → routes into the PASTYN problem pipeline hint
  */
 export async function POST(req: Request) {
   try {
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
       return NextResponse.json({
         mode: "solve",
         message:
-          "Routing your question into the SolveX problem-processing pipeline — opening the Solve tab.",
+          "Routing your question into the PASTYN problem-processing pipeline — opening the Solve tab.",
         problem: body.freeText.trim(),
       });
     }
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     if (body.subGoal) {
       const ds = await getDataset();
       const m = computeMetrics(ds);
-      return NextResponse.json({ mode: "result", result: handleSubGoal(body.subGoal, m) });
+      return NextResponse.json({ mode: "result", result: handleSubGoal(body.subGoal, m, ds) });
     }
 
     return NextResponse.json({ mode: "goals", goals: GOALS });

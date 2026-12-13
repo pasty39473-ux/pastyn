@@ -45,9 +45,10 @@ export default function GraphExplorer() {
       .then((d) => {
         setNodes(d.nodes ?? []);
         setDiscoveries(d.discoveries ?? []);
-        // Auto-select the stockout product for the flagship discovery path.
-        const jacket = (d.nodes as GraphNode[])?.find((n) => n.label === "Aurora Leather Jacket");
-        if (jacket) select(jacket.id);
+        // Auto-select a real product so the detail panel is never empty.
+        const list = (d.nodes as GraphNode[]) ?? [];
+        const product = list.find((n) => n.type === "product");
+        if (product) select(product.id);
       })
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -55,8 +56,8 @@ export default function GraphExplorer() {
 
   useEffect(() => {
     const goto = () => setFilter("product");
-    window.addEventListener("solvox:goto-graph", goto);
-    return () => window.removeEventListener("solvox:goto-graph", goto);
+    window.addEventListener("pastyn:goto-graph", goto);
+    return () => window.removeEventListener("pastyn:goto-graph", goto);
   }, []);
 
   const select = useCallback(async (id: string) => {
@@ -76,6 +77,7 @@ export default function GraphExplorer() {
       (filter === "all" || n.type === filter) &&
       (!query || n.label.toLowerCase().includes(query.toLowerCase()))
   );
+  const knownIds = new Set(nodes.map((n) => n.id));
 
   return (
     <div className="max-w-[1200px] mx-auto w-full py-5">
@@ -83,7 +85,7 @@ export default function GraphExplorer() {
         How everything <span className="text-cyan-400">connects</span>
       </h1>
       <p className="text-[12px] text-[var(--muted)] mb-5">
-        Customers, products, team and channels — and the links between them. SolveX uses these
+        Customers, products, team and channels — and the links between them. PASTYN uses these
         connections to find answers the tables alone don't show. Pick something on the left to explore.
       </p>
 
@@ -179,7 +181,7 @@ export default function GraphExplorer() {
                     {nb.detail && (
                       <span className="text-[11.5px] text-[var(--muted)] ml-auto">{nb.detail}</span>
                     )}
-                    {nb.node.type !== "customer" && (
+                    {nb.node.type !== "customer" && knownIds.has(nb.node.id) && (
                       <button
                         onClick={() => select(nb.node.id)}
                         type="button"

@@ -34,7 +34,7 @@ function inactiveCampaignInsight(m: Metrics, ds: BizDataset): Insight {
     amountRange: [Math.round(lo * 0.8), Math.round(lo * 1.2)],
     metricLabel: "Potential revenue opportunity",
     actions: [
-      { label: "Create Campaign", kind: "create_campaign", payload: { audience: `inactive90:${count}` }, primary: true },
+      { label: "Create Campaign", kind: "create_campaign", payload: { audience: "inactive90" }, primary: true },
       { label: "Contact Customers", kind: "contact_customers", payload: { audience: "inactive90" } },
       { label: "Assign Employee", kind: "assign_employee", payload: { task: "win-back outreach" } },
     ],
@@ -44,9 +44,10 @@ function inactiveCampaignInsight(m: Metrics, ds: BizDataset): Insight {
 }
 
 function salesDeclineInsight(m: Metrics): Insight | null {
-  const pct = Math.abs(m.revenueChangePct ?? 0);
-  // Skip if revenue is flat or growing (no decline to report)
-  if (pct < 1) return null;
+  const change = m.revenueChangePct ?? 0;
+  // Only report a decline. Growth must not be labelled "down".
+  if (change >= -1) return null;
+  const pct = Math.abs(change);
   return {
     id: "risk_sales_decline",
     kind: "risk",
@@ -56,7 +57,7 @@ function salesDeclineInsight(m: Metrics): Insight | null {
     headline: `Revenue is down ${pct.toFixed(1)}% over the last 3 months.`,
     description: `Monthly revenue slid from ${money(
       m.monthlyRevenue[m.monthlyRevenue.length - 4] ?? m.ytdRevenue / 8
-    )} to ${money(m.monthlyRevenue[m.monthlyRevenue.length - 1])}. SolveX investigation found multiple contributing causes with evidence.`,
+    )} to ${money(m.monthlyRevenue[m.monthlyRevenue.length - 1])}. PASTYN investigation found multiple contributing causes with evidence.`,
     metricLabel: "3-month revenue change",
     actions: [
       { label: "Why?", kind: "view_affected_sales", payload: {}, primary: true },
@@ -71,6 +72,8 @@ function stockoutInsight(m: Metrics, ds: BizDataset): Insight | null {
   const s = m.stockouts[0];
   if (!s) return null;
   const jacket = s.product;
+  const rank = m.topProducts.findIndex((t) => t.product.id === jacket.id) + 1;
+  const rankText = rank > 0 ? ` It ranks #${rank} by revenue — every stockout day directly burns sales.` : "";
   return {
     id: "risk_stockout",
     kind: "risk",
@@ -80,7 +83,7 @@ function stockoutInsight(m: Metrics, ds: BizDataset): Insight | null {
     headline: `${jacket.name} was unavailable for ${jacket.stockoutDaysLastMonth} days while demand stayed high.`,
     description: `Only ${jacket.inventoryQty} units remain (reorder point ${jacket.reorderPoint}). Estimated lost revenue during the stockout window: ${money(
       s.estLostRevenue
-    )}. This product is your #2 revenue generator — every stockout day directly burns sales.`,
+    )}.${rankText}`,
     amountRange: [Math.round(s.estLostRevenue * 0.9), s.estLostRevenue],
     metricLabel: "Estimated lost revenue",
     actions: [
@@ -94,22 +97,25 @@ function stockoutInsight(m: Metrics, ds: BizDataset): Insight | null {
 }
 
 function marketingSpendInsight(m: Metrics): Insight | null {
-  const change = Math.abs(m.adSpendChangePct ?? 0);
-  // Skip if change is negligible (< 2%) — approximated data may not be meaningful
-  if (change < 2) return null;
+  const change = m.adSpendChangePct ?? 0;
+  // Only report a cut; spend growth is not a "budget drop".
+  if (change > -2) return null;
+  const magnitude = Math.abs(change);
   return {
     id: "trend_marketing_spend",
     kind: "trend",
     severity: "medium",
     icon: "▽",
     title: "Marketing Budget Drop",
-    headline: `Advertising spend is down ${change.toFixed(1)}% vs the previous quarter.`,
+    headline: `Advertising spend is down ${magnitude.toFixed(1)}% vs the previous quarter.`,
     description:
-      "The cuts coincide with falling site traffic and fewer new-customer orders. Restoring even part of the budget on your best-ROAS channel should stabilise top-of-funnel inflow.",
+      (m.trafficChangePct ?? 0) < 0
+        ? "The cuts coincide with falling site traffic. Restoring even part of the budget on your best-ROAS channel should stabilise top-of-funnel inflow."
+        : "Spend is down but traffic has held so far. Review whether the reduced budget is still reaching the customers who convert.",
     metricLabel: "Spend change (3-mo avg)",
     actions: [
       { label: "Restore Budget Plan", kind: "restore_budget", payload: {}, primary: true },
-      { label: "Assign Employee", kind: "assign_employee", payload: { task: "channel ROAS audit", assignee: "Marketing Lead" } },
+      { label: "Assign Employee", kind: "assign_employee", payload: { task: "channel ROAS audit" } },
     ],
     createdAt: now(),
     entityIds: [],
@@ -117,16 +123,17 @@ function marketingSpendInsight(m: Metrics): Insight | null {
 }
 
 function trafficInsight(m: Metrics): Insight | null {
-  const change = Math.abs(m.trafficChangePct ?? 0);
-  // Skip if change is negligible (< 2%) — approximated data may not be meaningful
-  if (change < 2) return null;
+  const change = m.trafficChangePct ?? 0;
+  // Only report a decline; traffic growth is not a "decline".
+  if (change > -2) return null;
+  const magnitude = Math.abs(change);
   return {
     id: "trend_traffic",
     kind: "trend",
     severity: "medium",
     icon: "▽",
     title: "Website Traffic Decline",
-    headline: `Site traffic is down ${change.toFixed(1)}% over recent months.`,
+    headline: `Site traffic is down ${magnitude.toFixed(1)}% over recent months.`,
     description:
       "Traffic tracks your ad spend closely; organic channels alone aren't compensating. Fewer visitors + lower returning-customer share compounds the revenue decline.",
     metricLabel: "Traffic change (3-mo avg)",

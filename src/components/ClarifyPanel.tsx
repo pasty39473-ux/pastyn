@@ -22,7 +22,7 @@ export default function ClarifyPanel({
         <span className="chip">{questions.length} question(s)</span>
       </div>
       <p className="text-[12px] text-[var(--muted)] mb-4">
-        Your answers let SolveX rule out causes with your facts instead of guessing.
+        Your answers let PASTYN rule out causes with your facts instead of guessing.
       </p>
 
       <div className="flex flex-col gap-4">

@@ -13,8 +13,17 @@ const avg = (arr: number[]) => (arr.length ? arr.reduce((s, x) => s + x, 0) / ar
 export function computeMetrics(ds: BizDataset): Metrics {
   const n = ds.months.length;
   const stats = enrichCustomers(ds);
-  const daysBetween = (iso: string) =>
-    Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+
+  /* Recency must be measured against the snapshot's own "today", not the
+   * wall clock: a committed dataset built in August would otherwise mark
+   * every customer inactive once the app runs a few months later. */
+  const snapshotMs = new Date(ds.today).getTime();
+  const referenceMs = Number.isFinite(snapshotMs) ? snapshotMs : Date.now();
+  const daysBetween = (iso: string) => {
+    const t = new Date(iso).getTime();
+    if (!Number.isFinite(t)) return 0;
+    return Math.max(0, Math.floor((referenceMs - t) / 86400000));
+  };
 
   /* Monthly revenue + orders */
   const monthlyRevenue = Array(n).fill(0) as number[];
@@ -27,7 +36,7 @@ export function computeMetrics(ds: BizDataset): Metrics {
   /* Revenue trend: last 3 months vs previous 3 */
   const last3 = avg(monthlyRevenue.slice(n - 3));
   const prev3 = avg(monthlyRevenue.slice(n - 6, n - 3));
-  const revenueChangePct = pct(prev3, last3);
+  const revenueChangePct = prev3 > 0 ? pct(prev3, last3) : 0;
 
   /* Returning vs new revenue share per month (repeat buyers = 2+ orders) */
   const repeat = new Set(
@@ -42,15 +51,19 @@ export function computeMetrics(ds: BizDataset): Metrics {
   });
   const shareLast = avg(returningShareByMonth.slice(n - 2));
   const sharePrev = avg(returningShareByMonth.slice(2, n - 2));
-  const returningShareDropPct =
-    sharePrev > 0 ? -Math.abs(pct(sharePrev, shareLast)) : null;
+  /* Keep the sign: this is a change, not always a drop. */
+  const returningShareDropPct = sharePrev > 0 ? pct(sharePrev, shareLast) : null;
 
   /* Traffic & ad spend trends */
-  const trafficChangePct = pct(avg(ds.siteTraffic.slice(2, n - 2)), avg(ds.siteTraffic.slice(n - 3)));
+  const trafficPrev = avg(ds.siteTraffic.slice(2, n - 2));
+  const trafficLast = avg(ds.siteTraffic.slice(n - 3));
+  const trafficChangePct = trafficPrev > 0 ? pct(trafficPrev, trafficLast) : 0;
   const spendByMonth = ds.months.map((_, m) =>
     ds.marketingSpend.filter((x) => x.monthIndex === m).reduce((s, x) => s + x.spend, 0)
   );
-  const adSpendChangePct = pct(avg(spendByMonth.slice(2, n - 2)), avg(spendByMonth.slice(n - 3)));
+  const spendPrev = avg(spendByMonth.slice(2, n - 2));
+  const spendLast = avg(spendByMonth.slice(n - 3));
+  const adSpendChangePct = spendPrev > 0 ? pct(spendPrev, spendLast) : 0;
 
   /* Customer value enrichment */
   const toValue = (c: (typeof ds.customers)[number]): CustomerValue => {
@@ -131,12 +144,13 @@ export function computeMetrics(ds: BizDataset): Metrics {
     .filter((x) => x.trendPct < -20)
     .sort((a, b) => a.trendPct - b.trendPct);
 
-  /* Stockout loss estimate: demand it was selling before × price × days/30 */
+  /* Stockout loss estimate: monthly units it was selling before × price × days/30 */
+  const halfMonths = Math.max(1, n / 2);
   const stockouts = ds.products
     .filter((p) => p.stockoutDaysLastMonth > 0)
     .map((product) => {
       const halves = unitsByProductHalf.get(product.id) ?? [0, 0];
-      const monthlyUnits = Math.max(halves[0], halves[1], 8) || 8;
+      const monthlyUnits = Math.max(halves[0], halves[1]) / halfMonths || 8;
       return {
         product,
         estLostRevenue: Math.round(monthlyUnits * product.price * (product.stockoutDaysLastMonth / 30)),
