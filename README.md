@@ -1,6 +1,6 @@
 # PASTYN — Problem Processing System + Business Pulse
 
-
+**🔴 Live demo: https://pastyn.onrender.com** (free tier — sleeps after 15 min idle; first visit takes ~50s to wake)
 
 PASTYN is now **proactive AI**, not just reactive:
 
